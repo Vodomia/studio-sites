@@ -444,7 +444,7 @@
       <textarea id="fbText" maxlength="2000" rows="5" placeholder="Örn. Toplu eklemede tarih biçimi hata veriyor; raporda sayfa numarası istiyorum."></textarea>
       <label class="field-label" for="fbContact" style="margin-top:10px">İletişim (isteğe bağlı)</label>
       <input class="text-input" id="fbContact" maxlength="120" placeholder="E-posta veya telefon">
-      <p class="safety-note">Gerçek dosya, müvekkil veya kişisel veri yazma. GitHub bağlantısı herkese açık bir kayıt açar; hesabın yoksa metni kopyalayıp bana iletebilirsin.</p>
+      <p class="safety-note">Gerçek dosya, müvekkil veya kişisel veri yazma. GitHub bağlantısı herkese açık bir kayıt açar; iletişim alanı GitHub metnine eklenmez. Hesabın yoksa metni kopyalayıp bana iletebilirsin.</p>
       <div class="modal-actions"><button type="button" class="secondary-btn" id="fbCopy">Metni kopyala</button><button type="button" class="solid-btn" id="fbGithub">GitHub'da aç</button></div>
       <p class="muted-label" id="fbStatus" aria-live="polite"></p>
       <textarea id="fbFallback" class="feedback-fallback" readonly hidden aria-label="Kopyalanacak geri bildirim metni"></textarea>
@@ -716,14 +716,14 @@
       const maxNew=Math.max(0,10000-state.tasks.length);
       let processed=0;
       for(let idx=0;idx<rawLines.length;idx++){
-        const line=rawLines[idx].trim();
+        const rawLine=rawLines[idx],line=rawLine.trim();
         if(!line||line.startsWith('#'))continue;
         if(processed>=500){errors.push(`Satır ${idx+1}: tek seferde en çok 500 satır işlenir; kalan satırlar alınmadı.`);break}
         processed++;
         if(tasks.length>=maxNew){errors.push(`Satır ${idx+1}: 10.000 kayıt sınırı; bu ve sonraki satırlar alınmadı.`);break}
-        const delimiter=['\t',';','|'].find(d=>line.includes(d));
+        const delimiter=rawLine.includes('\t')?'\t':rawLine.includes(';')?';':rawLine.includes('|')?'|':null;
         if(!delimiter){errors.push(`Satır ${idx+1}: ayırıcı yok. Noktalı virgül, sekme veya | kullan.`);continue}
-        const parts=line.split(delimiter).map(x=>x.trim());
+        const parts=rawLine.split(delimiter).map(x=>x.trim());
         if(parts.length>4){errors.push(`Satır ${idx+1}: en çok 4 alan kabul edilir (dosya no; iş; tarih; tür). Fazla alanı ayırıcıyla birleştirme; iş metninde ayırıcı kullanma.`);continue}
         const caseRaw=parts[0]||'',taskText=parts[1]||'',dateRaw=parts[2]||'',typeRaw=parts[3]||'';
         const parsedCase=parseCombined(caseRaw);
@@ -759,14 +759,14 @@
     el('bulkDialog').addEventListener('close',()=>{bulkParsed=null});
     el('bulkApply').addEventListener('click',()=>{if(!bulkParsed?.tasks.length)return;const room=Math.max(0,10000-state.tasks.length);if(bulkParsed.tasks.length>room){notify(`10.000 kayıt sınırı: ${room} kayıt yeri var; listeyi küçült.`);renderBulkPreview();return}const count=bulkParsed.tasks.length,changed=mutate(()=>state.tasks.push(...bulkParsed.tasks),`${count} iş eklendi.`);if(changed){el('bulkDialog').close();setFilter('open')}});
     const pageSource=(()=>{try{const s=new URLSearchParams(location.search).get('source');if(s){const c=s.replace(/[^a-z0-9_-]/gi,'').slice(0,40);sessionStorage.setItem('katip-source',c);return c}return sessionStorage.getItem('katip-source')||''}catch(_){return''}})();
-    function feedbackBody(){
+    function feedbackBody(includeContact=true){
       const text=el('fbText').value.trim();
       if(!text){el('fbStatus').textContent='Önce kısa bir geri bildirim yaz.';el('fbText').focus();return''}
-      const contact=el('fbContact').value.trim();
+      const contact=includeContact?el('fbContact').value.trim():'';
       return ['Katip Takip beta geri bildirimi',`Rol: ${el('fbRole').value}`,'Ekran: Katip Takip beta r1',`Kaynak: ${pageSource||'doğrudan'}`,`Tarih: ${new Date().toISOString()}`,'',text,contact?`İletişim: ${contact}`:''].filter(Boolean).join('\n');
     }
     el('feedbackBtn').addEventListener('click',()=>{el('fbStatus').textContent='';el('feedbackDialog').showModal();el('fbText').focus()});
-    el('fbGithub').addEventListener('click',()=>{const body=feedbackBody();if(!body)return;const url='https://github.com/Vodomia/studio-sites/issues/new?title='+encodeURIComponent('[Katip geri bildirim]')+'&body='+encodeURIComponent(body);window.open(url,'_blank','noopener');el('fbStatus').textContent='GitHub sekmesi açıldı; metin hazır.'});
+    el('fbGithub').addEventListener('click',()=>{const body=feedbackBody(false);if(!body)return;const url='https://github.com/Vodomia/studio-sites/issues/new?title='+encodeURIComponent('[Katip geri bildirim]')+'&body='+encodeURIComponent(body);window.open(url,'_blank','noopener');el('fbStatus').textContent='GitHub sekmesi açıldı; iletişim bilgisi eklenmedi.'});
     el('fbCopy').addEventListener('click',async()=>{const body=feedbackBody();if(!body)return;try{await navigator.clipboard.writeText(body);el('fbFallback').hidden=true;el('fbStatus').textContent='Kopyalandı. WhatsApp veya e-posta ile iletebilirsin.'}catch(_){el('fbFallback').hidden=false;el('fbFallback').value=body;el('fbFallback').focus();el('fbFallback').select();el('fbStatus').textContent='Kopyalanamadı; metin aşağıda seçili. Elle kopyala.'}});
     el('caseType').addEventListener('change',updateHmk150Capture);
     el('hmk150Start').addEventListener('input',updateHmk150Capture);
