@@ -195,6 +195,7 @@
     .report-fields label { font-size:12px; color:var(--muted); font-weight:700; }
     .report-fields input { margin-top:5px; }
     .import-preview-summary { padding:12px; border-radius:9px; background:var(--surface2); border:1px solid var(--line); font-size:13px; }
+    .feedback-fallback { width:100%; min-height:120px; margin-top:10px; border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; color:var(--ink); background:var(--surface2); resize:vertical; }
     .conflict-list { max-height:300px; overflow:auto; margin-top:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
     .conflict-card { border:1px solid var(--line); border-radius:9px; margin:0 0 10px; padding:11px; }
     .conflict-card strong { display:block; margin-bottom:7px; }
@@ -446,6 +447,7 @@
       <p class="safety-note">Gerçek dosya, müvekkil veya kişisel veri yazma. GitHub bağlantısı herkese açık bir kayıt açar; hesabın yoksa metni kopyalayıp bana iletebilirsin.</p>
       <div class="modal-actions"><button type="button" class="secondary-btn" id="fbCopy">Metni kopyala</button><button type="button" class="solid-btn" id="fbGithub">GitHub'da aç</button></div>
       <p class="muted-label" id="fbStatus" aria-live="polite"></p>
+      <textarea id="fbFallback" class="feedback-fallback" readonly hidden aria-label="Kopyalanacak geri bildirim metni"></textarea>
     </div>
   </dialog>
   <dialog id="editDialog" aria-labelledby="editTitle">
@@ -709,29 +711,36 @@
       return isISO(s)?s:'';
     }
     function parseBulk(text){
-      const lines=String(text??'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#'));
+      const rawLines=String(text??'').split(/\r?\n/);
       const errors=[],tasks=[],duplicates=[],seen=new Set();
-      for(let i=0;i<lines.length;i++){
-        if(tasks.length>=500){errors.push(`Satır ${i+1}: 500 satır sınırı aşıldı; kalan satırlar alınmadı.`);break}
-        const line=lines[i],delimiter=['\t',';','|'].find(d=>line.includes(d));
-        if(!delimiter){errors.push(`Satır ${i+1}: ayırıcı yok. Noktalı virgül, sekme veya | kullan.`);continue}
+      const maxNew=Math.max(0,10000-state.tasks.length);
+      let processed=0;
+      for(let idx=0;idx<rawLines.length;idx++){
+        const line=rawLines[idx].trim();
+        if(!line||line.startsWith('#'))continue;
+        if(processed>=500){errors.push(`Satır ${idx+1}: tek seferde en çok 500 satır işlenir; kalan satırlar alınmadı.`);break}
+        processed++;
+        if(tasks.length>=maxNew){errors.push(`Satır ${idx+1}: 10.000 kayıt sınırı; bu ve sonraki satırlar alınmadı.`);break}
+        const delimiter=['\t',';','|'].find(d=>line.includes(d));
+        if(!delimiter){errors.push(`Satır ${idx+1}: ayırıcı yok. Noktalı virgül, sekme veya | kullan.`);continue}
         const parts=line.split(delimiter).map(x=>x.trim());
+        if(parts.length>4){errors.push(`Satır ${idx+1}: en çok 4 alan kabul edilir (dosya no; iş; tarih; tür). Fazla alanı ayırıcıyla birleştirme; iş metninde ayırıcı kullanma.`);continue}
         const caseRaw=parts[0]||'',taskText=parts[1]||'',dateRaw=parts[2]||'',typeRaw=parts[3]||'';
         const parsedCase=parseCombined(caseRaw);
-        if(!parsedCase?.year||!parsedCase?.no){errors.push(`Satır ${i+1}: dosya no okunamadı (${caseRaw.slice(0,40)||'boş'}). Örnek: 2026/145.`);continue}
-        if(!taskText){errors.push(`Satır ${i+1}: yapılacak iş boş.`);continue}
-        if(taskText.length>500){errors.push(`Satır ${i+1}: iş açıklaması 500 karakteri aşıyor.`);continue}
+        if(!parsedCase?.year||!parsedCase?.no){errors.push(`Satır ${idx+1}: dosya no okunamadı (${caseRaw.slice(0,40)||'boş'}). Örnek: 2026/145.`);continue}
+        if(!taskText){errors.push(`Satır ${idx+1}: yapılacak iş boş.`);continue}
+        if(taskText.length>500){errors.push(`Satır ${idx+1}: iş açıklaması 500 karakteri aşıyor.`);continue}
         const type=(typeRaw||'Esas').slice(0,50);
         let due='',legalDue='',legalNote='';
         if(dateRaw){
           const date=parseBulkDate(dateRaw);
-          if(!date){errors.push(`Satır ${i+1}: tarih okunamadı (${dateRaw.slice(0,30)}). GG.AA.YYYY veya YYYY-AA-GG kullan.`);continue}
-          if(type==='HMK 150'){const info=hmk150SonGun(date);if(!info.due){errors.push(`Satır ${i+1}: HMK 150 son günü hesaplanamadı.`);continue}legalDue=info.due;legalNote=hmk150Note(date,info)}
+          if(!date){errors.push(`Satır ${idx+1}: tarih okunamadı (${dateRaw.slice(0,30)}). GG.AA.YYYY veya YYYY-AA-GG kullan.`);continue}
+          if(type==='HMK 150'){const info=hmk150SonGun(date);if(!info.due){errors.push(`Satır ${idx+1}: HMK 150 son günü hesaplanamadı.`);continue}legalDue=info.due;legalNote=hmk150Note(date,info)}
           else due=date;
-        }else if(type==='HMK 150'){errors.push(`Satır ${i+1}: HMK 150 için işlemden kaldırılma tarihi gerekli.`);continue}
+        }else if(type==='HMK 150'){errors.push(`Satır ${idx+1}: HMK 150 için işlemden kaldırılma tarihi gerekli.`);continue}
         const sig=[parsedCase.year,parsedCase.no,type,normalize(taskText)].join('|');
         const duplicate=state.tasks.some(t=>!t.done&&t.year===parsedCase.year&&t.no===parsedCase.no&&t.type===type&&normalize(t.text)===normalize(taskText));
-        if(seen.has(sig)||duplicate){duplicates.push(`Satır ${i+1}: ${parsedCase.year}/${parsedCase.no} aynı iş zaten var; atlandı.`);continue}
+        if(seen.has(sig)||duplicate){duplicates.push(`Satır ${idx+1}: ${parsedCase.year}/${parsedCase.no} aynı iş zaten var; atlandı.`);continue}
         seen.add(sig);
         tasks.push({id:id(),year:parsedCase.year,no:parsedCase.no,type,text:taskText,due,legalDue,legalNote,done:false,created:Date.now()+tasks.length});
       }
@@ -739,15 +748,16 @@
     }
     function renderBulkPreview(){
       bulkParsed=parseBulk(el('bulkText').value);
-      el('bulkPreview').textContent=`${bulkParsed.tasks.length} iş eklenecek · ${bulkParsed.duplicates.length} mükerrer atlandı · ${bulkParsed.errors.length} hata`;
+      const room=Math.max(0,10000-state.tasks.length);
+      el('bulkPreview').textContent=`${bulkParsed.tasks.length} iş eklenecek · ${bulkParsed.duplicates.length} mükerrer atlandı · ${bulkParsed.errors.length} hata · ${room} kayıt yeri`;
       el('bulkErrors').textContent=[...bulkParsed.errors,...bulkParsed.duplicates].slice(0,12).join('\n')+((bulkParsed.errors.length+bulkParsed.duplicates.length)>12?'\n… kalan satırlar için listeyi küçült.':'');
-      el('bulkApply').disabled=bulkParsed.tasks.length===0;
+      el('bulkApply').disabled=bulkParsed.tasks.length===0||bulkParsed.tasks.length>room;
     }
     el('bulkOpenBtn').addEventListener('click',()=>{el('bulkText').value='';el('bulkPreview').textContent='Satırları yapıştırınca önizleme burada görünür.';el('bulkErrors').textContent='';el('bulkApply').disabled=true;bulkParsed=null;el('bulkDialog').showModal();el('bulkText').focus()});
     el('bulkText').addEventListener('input',renderBulkPreview);
     el('bulkCancel').addEventListener('click',()=>el('bulkDialog').close());
     el('bulkDialog').addEventListener('close',()=>{bulkParsed=null});
-    el('bulkApply').addEventListener('click',()=>{if(!bulkParsed?.tasks.length)return;const count=bulkParsed.tasks.length,changed=mutate(()=>state.tasks.push(...bulkParsed.tasks),`${count} iş eklendi.`);if(changed){el('bulkDialog').close();setFilter('open')}});
+    el('bulkApply').addEventListener('click',()=>{if(!bulkParsed?.tasks.length)return;const room=Math.max(0,10000-state.tasks.length);if(bulkParsed.tasks.length>room){notify(`10.000 kayıt sınırı: ${room} kayıt yeri var; listeyi küçült.`);renderBulkPreview();return}const count=bulkParsed.tasks.length,changed=mutate(()=>state.tasks.push(...bulkParsed.tasks),`${count} iş eklendi.`);if(changed){el('bulkDialog').close();setFilter('open')}});
     const pageSource=(()=>{try{const s=new URLSearchParams(location.search).get('source');if(s){const c=s.replace(/[^a-z0-9_-]/gi,'').slice(0,40);sessionStorage.setItem('katip-source',c);return c}return sessionStorage.getItem('katip-source')||''}catch(_){return''}})();
     function feedbackBody(){
       const text=el('fbText').value.trim();
@@ -757,7 +767,7 @@
     }
     el('feedbackBtn').addEventListener('click',()=>{el('fbStatus').textContent='';el('feedbackDialog').showModal();el('fbText').focus()});
     el('fbGithub').addEventListener('click',()=>{const body=feedbackBody();if(!body)return;const url='https://github.com/Vodomia/studio-sites/issues/new?title='+encodeURIComponent('[Katip geri bildirim]')+'&body='+encodeURIComponent(body);window.open(url,'_blank','noopener');el('fbStatus').textContent='GitHub sekmesi açıldı; metin hazır.'});
-    el('fbCopy').addEventListener('click',async()=>{const body=feedbackBody();if(!body)return;try{await navigator.clipboard.writeText(body);el('fbStatus').textContent='Kopyalandı. WhatsApp veya e-posta ile iletebilirsin.'}catch(_){el('fbStatus').textContent='Kopyalanamadı; metni seçip elle kopyala.'}});
+    el('fbCopy').addEventListener('click',async()=>{const body=feedbackBody();if(!body)return;try{await navigator.clipboard.writeText(body);el('fbFallback').hidden=true;el('fbStatus').textContent='Kopyalandı. WhatsApp veya e-posta ile iletebilirsin.'}catch(_){el('fbFallback').hidden=false;el('fbFallback').value=body;el('fbFallback').focus();el('fbFallback').select();el('fbStatus').textContent='Kopyalanamadı; metin aşağıda seçili. Elle kopyala.'}});
     el('caseType').addEventListener('change',updateHmk150Capture);
     el('hmk150Start').addEventListener('input',updateHmk150Capture);
     el('hmk150AddMonths').addEventListener('click',()=>{const start=el('hmk150Start').value;if(!isISO(start))return;hmk150Prepared={start,due:hmk150SonGun(start).due};el('hmk150Preview').textContent=hmk150PreviewText(start,'Son gün eklendi')});
