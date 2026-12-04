@@ -4,7 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Katip Takip — V8 Çalışma Önizlemesi</title>
+  <meta name="description" content="Katip Takip beta: çevrimdışı dosya ve iş takibi, HMK 150 son gün hesabı, izin devri raporu, toplu iş ekleme. Tek HTML, hesap ve bulut yok.">
+  <meta name="robots" content="index,follow">
+  <meta name="theme-color" content="#315fab">
+  <title>Katip Takip — Beta · çevrimdışı dosya ve HMK 150 takibi</title>
   <script>
     try { const t=(localStorage.getItem('kt-v8-theme')||localStorage.getItem('kt-v7-theme')||localStorage.getItem('kt-v6-theme')||localStorage.getItem('kt-v5-theme')||localStorage.getItem('kt-v4-theme')); document.documentElement.dataset.theme=t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'); }
     catch (_) { document.documentElement.dataset.theme='light'; }
@@ -54,6 +57,7 @@
     .capture { margin-top:21px; background:var(--surface); border:1px solid var(--line); border-radius:11px; padding:15px 19px; box-shadow:0 1px 3px rgba(0,0,0,.02); }
     .capture-head { display:flex; justify-content:space-between; gap:15px; align-items:center; margin-bottom:12px; }
     .capture-head strong { font-size:15px; font-weight:730; }
+    .capture-head-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:flex-end; }
     .shortcut { color:var(--soft); font-size:12px; }
     kbd { display:inline-block; font:11px/1.25 ui-monospace,SFMono-Regular,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:2px 5px; color:var(--muted); background:var(--surface2); }
     .capture-grid { display:grid; grid-template-columns:238px minmax(180px,1fr) 122px; gap:12px; align-items:end; }
@@ -140,6 +144,7 @@
     .empty { display:grid; place-items:center; min-height:170px; padding:24px; text-align:center; color:var(--muted); }
     .empty strong { color:var(--ink); font-size:15px; }
     .footer-note { font-size:12px; color:var(--muted); padding:17px 2px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+    .footer-note > span:last-child { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
     .more-area { padding:12px; display:flex; justify-content:center; align-items:center; gap:12px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); }
     .more-area[hidden] { display:none; }
     .storage-alert { margin:16px 0 0; background:var(--danger-bg); color:var(--danger); border:1px solid var(--danger); border-radius:9px; padding:11px 14px; font-size:13px; font-weight:650; }
@@ -223,15 +228,18 @@
       .heading p { width:100%; order:3; }
       .preview { margin-left:auto; }
       .capture { padding:13px; }
-      .capture-grid { grid-template-columns:1fr auto; gap:10px; }
-      .capture-grid .case-field { grid-column:1/-1; }
-      .capture-grid .task-field { grid-column:1; }
-      .capture-grid .submit-field { grid-column:2; }
-      .submit-field label { visibility:hidden; }
-      .capture-bottom { align-items:flex-start; }
+      .capture-grid { grid-template-columns:1fr; gap:10px; }
+      .capture-grid .case-field, .capture-grid .task-field, .capture-grid .submit-field { grid-column:1/-1; }
+      .submit-field label { display:none; }
+      .submit-field .solid-btn { width:100%; }
+      .shortcut { display:none; }
+      .capture-bottom { flex-direction:column; align-items:stretch; gap:10px; }
+      .capture-bottom .bottom-group { width:100%; }
       .bottom-group { gap:5px; }
       .pill { padding:6px 7px; font-size:12px; }
       .listbar { align-items:stretch; }
+      .list-title { flex-wrap:wrap; gap:2px 10px; }
+      .counts { flex-basis:100%; font-size:12px; }
       .listtools { width:100%; }
       .searchbox { max-width:unset; min-width:140px; }
       .filters { width:100%; justify-content:space-around; flex-wrap:wrap; }
@@ -317,7 +325,7 @@
     <main>
       <div id="storageAlert" class="storage-alert" role="alert" hidden><span id="storageMessage"></span> <button type="button" id="rawBackupBtn" class="secondary-btn" hidden>Orijinal ham veriyi indir (.txt)</button></div><div id="demoBanner" class="demo-banner" hidden><strong>Örnek çalışma alanı.</strong> Buradaki değişiklikler kaydedilmez, gerçek işlerin ve metinlerin korunur. <button type="button" class="secondary-btn" id="exitDemoBtn">Gerçek işlerime dön</button></div>
       <section class="capture" aria-labelledby="newTitle">
-        <div class="capture-head"><strong id="newTitle">Hızlı kayıt</strong><span class="shortcut"><kbd>Alt</kbd> + <kbd>N</kbd> ile odaklan</span></div>
+        <div class="capture-head"><strong id="newTitle">Hızlı kayıt</strong><div class="capture-head-actions"><button type="button" class="link-btn" id="bulkOpenBtn">Toplu ekle</button><span class="shortcut"><kbd>Alt</kbd> + <kbd>N</kbd> ile odaklan</span></div></div>
         <form id="quickForm" autocomplete="off">
           <div class="capture-grid">
             <div class="case-field">
@@ -356,7 +364,7 @@
         </div>
       </section>
     </main>
-    <div class="footer-note"><span>V8 önizleme · Tek dosya, çevrimdışı · Yerel kayıt tek başına yedek değildir; gerçek dosya bilgileri için kurum kurallarını gözet.</span><span><button type="button" class="link-btn" id="backupFooter">Yedeği indir</button><span id="saveMeta" class="status-note" aria-live="polite">Yerel kayıt kontrol ediliyor...</span><span id="legacyLastDownload" class="status-note" aria-live="polite"></span><span id="lastBackupMeta" class="status-note" aria-live="polite"></span></span></div>
+    <div class="footer-note"><span>Beta r1 · 2026-12-05 · Tek dosya, çevrimdışı · Yerel kayıt tek başına yedek değildir; gerçek dosya bilgileri için kurum kurallarını gözet.</span><span><button type="button" class="link-btn" id="backupFooter">Yedeği indir</button><button type="button" class="link-btn" id="feedbackBtn">Geri bildirim</button><span id="saveMeta" class="status-note" aria-live="polite">Yerel kayıt kontrol ediliyor...</span><span id="legacyLastDownload" class="status-note" aria-live="polite"></span><span id="lastBackupMeta" class="status-note" aria-live="polite"></span></span></div>
   </div>
   <dialog id="snippetsDialog" aria-labelledby="snippetsTitle">
     <div class="modal-header"><div><h2 id="snippetsTitle">Hızlı metinler</h2><p>Ara, kopyala, kendi kısa metnini sakla. Örnek metinlerin usule uygunluğunu kontrol et.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
@@ -414,6 +422,31 @@
   <dialog id="importDialog" aria-labelledby="importTitle">
     <div class="modal-header"><div><h2 id="importTitle">Yedek aktarımını kontrol et</h2><p>Değişiklikler yalnızca onayından sonra uygulanır.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
     <div class="modal-body"><div id="importSummary" class="import-preview-summary"></div><div id="importCounts" class="import-preview-summary" aria-live="polite"></div><div id="importConflicts" class="conflict-list"></div><div id="importQuarantine" class="conflict-list"></div><p class="safety-note" id="importRisk"></p><div class="modal-actions"><button type="button" class="secondary-btn" id="downloadQuarantineBtn">Karantinayı indir</button><button type="button" class="secondary-btn close-modal">Vazgeç</button><button type="button" class="solid-btn" id="importApplyBtn">Aktarımı uygula</button></div></div>
+  </dialog>
+  <dialog id="bulkDialog" aria-labelledby="bulkTitle">
+    <div class="modal-header"><div><h2 id="bulkTitle">Toplu iş ekle</h2><p>Excel, UYAP listesi veya not defterinden satırları yapıştır.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
+    <div class="modal-body">
+      <label class="field-label" for="bulkText">Her satır: dosya no; yapılacak iş; kontrol tarihi; tür</label>
+      <textarea id="bulkText" maxlength="60000" rows="9" placeholder="2026/145; Müzekkere cevabı kontrol edilecek; 10.12.2026; Esas&#10;2026/207; Ön inceleme tutanağı hazırlanacak; 12.12.2026; Esas&#10;2026/41; HMK 150 dosyası incelenecek; 01.11.2026; HMK 150"></textarea>
+      <p class="safety-note">Ayırıcı: noktalı virgül (;), sekme veya dikey çizgi (|). Tarih GG.AA.YYYY veya YYYY-AA-GG. Tür boşsa Esas kabul edilir. HMK 150 satırında tarih işlemden kaldırılma tarihidir; son gün otomatik hesaplanır. En çok 500 satır.</p>
+      <div id="bulkPreview" class="import-preview-summary" aria-live="polite">Satırları yapıştırınca önizleme burada görünür.</div>
+      <div id="bulkErrors" class="conflict-list"></div>
+      <div class="modal-actions"><button type="button" class="secondary-btn" id="bulkCancel">Vazgeç</button><button type="button" class="solid-btn" id="bulkApply" disabled>İşleri ekle</button></div>
+    </div>
+  </dialog>
+  <dialog id="feedbackDialog" aria-labelledby="feedbackTitle">
+    <div class="modal-header"><div><h2 id="feedbackTitle">Geri bildirim</h2><p>Hangi ekran takıldı, ne eksik, neyi değiştirirdin?</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
+    <div class="modal-body">
+      <label class="field-label" for="fbRole">Rolün</label>
+      <select class="select-input" id="fbRole"><option>Mahkeme katibi</option><option>Yazı işleri müdürü</option><option>Hukuk bürosu</option><option>Avukat</option><option>Diğer</option></select>
+      <label class="field-label" for="fbText" style="margin-top:10px">Geri bildirim</label>
+      <textarea id="fbText" maxlength="2000" rows="5" placeholder="Örn. Toplu eklemede tarih biçimi hata veriyor; raporda sayfa numarası istiyorum."></textarea>
+      <label class="field-label" for="fbContact" style="margin-top:10px">İletişim (isteğe bağlı)</label>
+      <input class="text-input" id="fbContact" maxlength="120" placeholder="E-posta veya telefon">
+      <p class="safety-note">Gerçek dosya, müvekkil veya kişisel veri yazma. GitHub bağlantısı herkese açık bir kayıt açar; hesabın yoksa metni kopyalayıp bana iletebilirsin.</p>
+      <div class="modal-actions"><button type="button" class="secondary-btn" id="fbCopy">Metni kopyala</button><button type="button" class="solid-btn" id="fbGithub">GitHub'da aç</button></div>
+      <p class="muted-label" id="fbStatus" aria-live="polite"></p>
+    </div>
   </dialog>
   <dialog id="editDialog" aria-labelledby="editTitle">
     <div class="modal-header"><div><h2 id="editTitle">İşi düzenle</h2><p>Değişiklikleri kaydettiğinde listeye dönersin.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
@@ -668,6 +701,62 @@
       return `${prefix}: ${prettyDate(info.due)}${detail?` · ${detail}`:''}`;
     }
     function updateHmk150Capture(){const active=el('caseType').value==='HMK 150',start=el('hmk150Start').value;el('hmk150Capture').hidden=!active;if(!active){el('hmk150Start').value='';hmk150Prepared=null}else if(hmk150Prepared?.start!==start)hmk150Prepared=null;el('hmk150AddMonths').disabled=!isISO(active?start:'');el('hmk150Preview').textContent=active&&isISO(start)?hmk150PreviewText(start):'Tarihi seç.'}
+    let bulkParsed=null;
+    function parseBulkDate(raw){
+      const s=String(raw??'').trim();
+      const m=s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);
+      if(m){const d=`${m[3]}-${pad(m[2])}-${pad(m[1])}`;return isISO(d)?d:''}
+      return isISO(s)?s:'';
+    }
+    function parseBulk(text){
+      const lines=String(text??'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!x.startsWith('#'));
+      const errors=[],tasks=[],duplicates=[],seen=new Set();
+      for(let i=0;i<lines.length;i++){
+        if(tasks.length>=500){errors.push(`Satır ${i+1}: 500 satır sınırı aşıldı; kalan satırlar alınmadı.`);break}
+        const line=lines[i],delimiter=['\t',';','|'].find(d=>line.includes(d));
+        if(!delimiter){errors.push(`Satır ${i+1}: ayırıcı yok. Noktalı virgül, sekme veya | kullan.`);continue}
+        const parts=line.split(delimiter).map(x=>x.trim());
+        const caseRaw=parts[0]||'',taskText=parts[1]||'',dateRaw=parts[2]||'',typeRaw=parts[3]||'';
+        const parsedCase=parseCombined(caseRaw);
+        if(!parsedCase?.year||!parsedCase?.no){errors.push(`Satır ${i+1}: dosya no okunamadı (${caseRaw.slice(0,40)||'boş'}). Örnek: 2026/145.`);continue}
+        if(!taskText){errors.push(`Satır ${i+1}: yapılacak iş boş.`);continue}
+        if(taskText.length>500){errors.push(`Satır ${i+1}: iş açıklaması 500 karakteri aşıyor.`);continue}
+        const type=(typeRaw||'Esas').slice(0,50);
+        let due='',legalDue='',legalNote='';
+        if(dateRaw){
+          const date=parseBulkDate(dateRaw);
+          if(!date){errors.push(`Satır ${i+1}: tarih okunamadı (${dateRaw.slice(0,30)}). GG.AA.YYYY veya YYYY-AA-GG kullan.`);continue}
+          if(type==='HMK 150'){const info=hmk150SonGun(date);if(!info.due){errors.push(`Satır ${i+1}: HMK 150 son günü hesaplanamadı.`);continue}legalDue=info.due;legalNote=hmk150Note(date,info)}
+          else due=date;
+        }else if(type==='HMK 150'){errors.push(`Satır ${i+1}: HMK 150 için işlemden kaldırılma tarihi gerekli.`);continue}
+        const sig=[parsedCase.year,parsedCase.no,type,normalize(taskText)].join('|');
+        const duplicate=state.tasks.some(t=>!t.done&&t.year===parsedCase.year&&t.no===parsedCase.no&&t.type===type&&normalize(t.text)===normalize(taskText));
+        if(seen.has(sig)||duplicate){duplicates.push(`Satır ${i+1}: ${parsedCase.year}/${parsedCase.no} aynı iş zaten var; atlandı.`);continue}
+        seen.add(sig);
+        tasks.push({id:id(),year:parsedCase.year,no:parsedCase.no,type,text:taskText,due,legalDue,legalNote,done:false,created:Date.now()+tasks.length});
+      }
+      return{tasks,errors,duplicates};
+    }
+    function renderBulkPreview(){
+      bulkParsed=parseBulk(el('bulkText').value);
+      el('bulkPreview').textContent=`${bulkParsed.tasks.length} iş eklenecek · ${bulkParsed.duplicates.length} mükerrer atlandı · ${bulkParsed.errors.length} hata`;
+      el('bulkErrors').textContent=[...bulkParsed.errors,...bulkParsed.duplicates].slice(0,12).join('\n')+((bulkParsed.errors.length+bulkParsed.duplicates.length)>12?'\n… kalan satırlar için listeyi küçült.':'');
+      el('bulkApply').disabled=bulkParsed.tasks.length===0;
+    }
+    el('bulkOpenBtn').addEventListener('click',()=>{el('bulkText').value='';el('bulkPreview').textContent='Satırları yapıştırınca önizleme burada görünür.';el('bulkErrors').textContent='';el('bulkApply').disabled=true;bulkParsed=null;el('bulkDialog').showModal();el('bulkText').focus()});
+    el('bulkText').addEventListener('input',renderBulkPreview);
+    el('bulkCancel').addEventListener('click',()=>el('bulkDialog').close());
+    el('bulkDialog').addEventListener('close',()=>{bulkParsed=null});
+    el('bulkApply').addEventListener('click',()=>{if(!bulkParsed?.tasks.length)return;const count=bulkParsed.tasks.length,changed=mutate(()=>state.tasks.push(...bulkParsed.tasks),`${count} iş eklendi.`);if(changed){el('bulkDialog').close();setFilter('open')}});
+    function feedbackBody(){
+      const text=el('fbText').value.trim();
+      if(!text){el('fbStatus').textContent='Önce kısa bir geri bildirim yaz.';el('fbText').focus();return''}
+      const contact=el('fbContact').value.trim();
+      return ['Katip Takip beta geri bildirimi',`Rol: ${el('fbRole').value}`,`Ekran: ${location.href}`,`Tarih: ${new Date().toISOString()}`,'',text,contact?`İletişim: ${contact}`:''].filter(Boolean).join('\n');
+    }
+    el('feedbackBtn').addEventListener('click',()=>{el('fbStatus').textContent='';el('feedbackDialog').showModal();el('fbText').focus()});
+    el('fbGithub').addEventListener('click',()=>{const body=feedbackBody();if(!body)return;const url='https://github.com/Vodomia/studio-sites/issues/new?title='+encodeURIComponent('[Katip geri bildirim]')+'&body='+encodeURIComponent(body);window.open(url,'_blank','noopener');el('fbStatus').textContent='GitHub sekmesi açıldı; metin hazır.'});
+    el('fbCopy').addEventListener('click',async()=>{const body=feedbackBody();if(!body)return;try{await navigator.clipboard.writeText(body);el('fbStatus').textContent='Kopyalandı. WhatsApp veya e-posta ile iletebilirsin.'}catch(_){el('fbStatus').textContent='Kopyalanamadı; metni seçip elle kopyala.'}});
     el('caseType').addEventListener('change',updateHmk150Capture);
     el('hmk150Start').addEventListener('input',updateHmk150Capture);
     el('hmk150AddMonths').addEventListener('click',()=>{const start=el('hmk150Start').value;if(!isISO(start))return;hmk150Prepared={start,due:hmk150SonGun(start).due};el('hmk150Preview').textContent=hmk150PreviewText(start,'Son gün eklendi')});

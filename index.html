@@ -4,7 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Vodomia Studio — küçük, çevrimdışı ürünler</title>
-<meta name="description" content="Vodomia Studio: Katip Takip, Mahfuz, On Path ve English Quiz için canlı demolara ve erken erişime açık ürün sayfası.">
+<meta name="description" content="Vodomia Studio: Katip Takip beta, Mahfuz erken erişim, On Path ve English Quiz. Çevrimdışı ürünler, canlı demolar ve geri bildirim kanalları.">
+<link rel="canonical" href="https://vodomia.github.io/studio-sites/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:site_name" content="Vodomia Studio">
+<meta property="og:title" content="Vodomia Studio — küçük, çevrimdışı ürünler">
+<meta property="og:description" content="Katip Takip beta, Mahfuz erken erişim, On Path ve English Quiz. Canlı demolar ve geri bildirim kanalları.">
+<meta property="og:url" content="https://vodomia.github.io/studio-sites/">
+<meta property="og:image" content="https://vodomia.github.io/studio-sites/katip/assets/katip-desktop.png">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 :root{color-scheme:light dark;--bg:#f6f5ef;--card:#fff;--ink:#1b2a22;--muted:#526258;--line:#d9ded7;--accent:#1b6b47;--accent2:#0b5c8a;--soft:#eaf2ec}
 @media(prefers-color-scheme:dark){:root{--bg:#111812;--card:#1b241d;--ink:#e8efe9;--muted:#a9b8ad;--line:#344238;--accent:#8bd3a8;--accent2:#8cc8f0;--soft:#223128}}
@@ -27,6 +36,12 @@ h1{font-size:30px;line-height:1.15;margin:0;letter-spacing:-.03em}.sub{color:var
 .btn:focus-visible,.nav a:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
 footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
 footer a{color:var(--accent2)}
+.log{margin-top:28px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.log h2{font-size:20px;margin:0 0 12px}
+.log ul{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.log li{display:grid;grid-template-columns:92px 1fr;gap:10px;font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.log li:first-child{border-top:0;padding-top:0}
+.log time{color:var(--accent2);font-weight:700}
 @media(prefers-color-scheme:dark){.btn{color:#0f1a13}.badge.dev{background:#3d2e16;color:#f5c77e}.badge.soon{background:#26303a;color:#c4ceda}}
 </style>
 </head>
@@ -41,11 +56,12 @@ footer a{color:var(--accent2)}
 <p class="intro">Bu sayfa ürünlerimizi gerçek kullanıcıya açtığımız yerdir. Her ürün için canlı demo veya erken erişim bağlantısı, kısa kapsam ve geri bildirim kanalı var. Prototipler hukuki/mali karar yerine geçmez; kaynak dosyadan doğrulayın.</p>
 <main class="grid">
   <section class="card" id="katip">
-    <span class="badge">CANLI DEMO</span>
+    <span class="badge">ÜCRETSİZ BETA</span>
     <h2>Katip Takip</h2>
-    <p>Mahkeme kalemi için dosya, HMK 150 son günü ve izin devri listesi. Tek HTML, çevrimdışı, hesap yok.</p>
-    <ul><li>Dosya no + kısa iş + kontrol tarihi</li><li>HMK 150 üç ay + tatil uzatması</li><li>Bekleyen işler devir raporu / PDF</li></ul>
-    <div class="cta"><a class="btn" href="katip/">Demoyu aç</a><a class="btn secondary" href="katip/#erken-erisim">Erken erişim</a></div>
+    <p>Mahkeme kalemi için çevrimdışı dosya, HMK 150 son günü ve izin devri listesi. Tek HTML, hesap yok; beta.</p>
+    <ul><li>Dosya no + kısa iş + kontrol tarihi</li><li>HMK 150 üç ay + tatil uzatması</li><li>Toplu iş ekleme + devir raporu / PDF</li></ul>
+    <div class="cta"><a class="btn" href="katip/">Beta demoyu aç</a><a class="btn secondary" href="katip/katip-takip-beta-r1.zip" download>İndir (.zip)</a></div>
+    <div class="cta"><a class="btn secondary" href="katip/hmk-150/">HMK 150 rehberi</a><a class="btn secondary" href="katip/#geri-bildirim">Geri bildirim</a></div>
   </section>
   <section class="card" id="mahfuz">
     <span class="badge dev">ERKEN ERİŞİM</span>
@@ -69,6 +85,14 @@ footer a{color:var(--accent2)}
     <div class="cta"><a class="btn" href="https://github.com/Vodomia/studio-sites/issues/new?template=early-access.yml&title=English%20Quiz%20erken%20eri%C5%9Fim">Erken erişim</a></div>
   </section>
 </main>
+<section class="log" aria-labelledby="logTitle">
+  <h2 id="logTitle">Ürün günlüğü</h2>
+  <ul>
+    <li><time datetime="2026-12-05">5 Ara 2026</time><span><strong>Katip Takip beta r1:</strong> mobil düzen, toplu iş ekleme, uygulama içi geri bildirim, tek dosya indirme ve HMK 150 rehberi yayında.</span></li>
+    <li><time datetime="2026-12-04">4 Ara 2026</time><span><strong>Katip Takip canlı demo:</strong> dosya takibi, HMK 150 hesabı ve izin devri raporu herkese açıldı.</span></li>
+    <li><time datetime="2026-12-04">4 Ara 2026</time><span><strong>Mahfuz erken erişim:</strong> restorasyon pilotu ve kaynak/izin kapısı tanıtıldı; yayın için hak kontrolü sürüyor.</span></li>
+  </ul>
+</section>
 <footer>
   <p>Vodomia Studio prototipleri. Katip Takip UYAP yerine geçmez; hukuki tarihleri dosyadan doğrulayın. Mahfuz yayını kaynak/izin kontrolüne bağlıdır. Geri bildirim: <a href="https://github.com/Vodomia/studio-sites/issues/new?template=feedback.yml">GitHub Issues</a>.</p>
 </footer>
