@@ -31,6 +31,7 @@ These are public issues. Do not post case/client data, personal data, or confide
 - IndexNow key file: `9f2c1a7e4b6d4c8e9a1f3b5d7c9e2a4b.txt`.
 - Canonical, Open Graph and Twitter meta on the home and Katip pages.
 - `SoftwareApplication` and `FAQPage` structured data on the Katip pages.
+- Share + source attribution: `?source=whatsapp|linkedin|email|paylasim`; the app feedback body and GitHub issue title carry the source tag. No analytics or personal data.
 
 ## Disclaimers
 
