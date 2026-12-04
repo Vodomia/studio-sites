@@ -1,0 +1,46 @@
+name: Geri bildirim / Feedback
+description: Hata, eksik veya öneri bildirimi.
+title: "[Geri bildirim] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kısa ve somut geri bildirim en hızlı ilerletir. Hata için ekran/akış ve beklenen davranışı yazın. Bu kayıt herkese açık bir GitHub issue'da görünür.
+  - type: dropdown
+    id: product
+    attributes:
+      label: Ürün
+      options:
+        - Katip Takip
+        - Mahfuz
+        - English Quiz
+        - On Path
+        - Vodomia Studio sitesi
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Tür
+      options:
+        - Hata
+        - Eksik özellik
+        - Öneri
+        - Diğer
+    validations:
+      required: true
+  - type: textarea
+    id: detail
+    attributes:
+      label: Ayrıntı
+      description: Ne oldu, ne bekliyordunuz, hangi ekran/akış?
+      placeholder: "Örn. Devir raporunda 60 satırlık listede sayfa sonu..."
+    validations:
+      required: true
+  - type: input
+    id: contact
+    attributes:
+      label: İletişim (isteğe bağlı)
+      placeholder: ad@ornek.com
+    validations:
+      required: false

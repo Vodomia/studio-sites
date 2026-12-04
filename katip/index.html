@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Katip Takip — dosya, HMK 150 ve izin devri</title>
+<meta name="description" content="Mahkeme kalemi için çevrimdışı dosya takibi, HMK 150 son gün hesabı ve izin devri raporu. Canlı demo ve erken erişim.">
+<style>
+:root{color-scheme:light dark;--bg:#f7f6f0;--card:#fff;--ink:#1b2a22;--muted:#53645a;--line:#d9ded7;--accent:#1b6b47;--accent2:#0b5c8a;--soft:#eaf2ec;--warn:#7a4b00;--warnbg:#fff3df}
+@media(prefers-color-scheme:dark){:root{--bg:#111812;--card:#1b241d;--ink:#e8efe9;--muted:#a9b8ad;--line:#344238;--accent:#8bd3a8;--accent2:#8cc8f0;--soft:#223128;--warn:#f5c77e;--warnbg:#3d2e16}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:880px;margin:0 auto;padding:26px 20px 60px}
+a{color:var(--accent2)}.back{display:inline-flex;min-height:44px;align-items:center;text-decoration:none;font-weight:700}
+header{padding:10px 0 24px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.badge{display:inline-block;font-size:12px;font-weight:800;padding:5px 10px;border-radius:99px;background:var(--soft);color:var(--accent);margin-bottom:10px}
+h1{font-size:34px;line-height:1.1;letter-spacing:-.03em;margin:0 0 10px}h2{font-size:22px;margin:28px 0 10px}h3{font-size:17px;margin:18px 0 6px}
+p,li{color:var(--muted)}.lead{font-size:18px;max-width:700px}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:11px 16px;border-radius:9px;text-decoration:none;font-weight:750;border:1px solid var(--accent);background:var(--accent);color:#fff}
+.btn.secondary{background:var(--card);color:var(--ink);border-color:var(--line)}
+.btn:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:14px 0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.box strong{display:block;margin-bottom:4px}.box span{color:var(--muted);font-size:14px}
+.note{background:var(--warnbg);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent);border-radius:10px;padding:12px 14px;font-size:14px;margin:18px 0}
+.erken{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:28px}
+footer{border-top:1px solid var(--line);margin-top:34px;padding-top:14px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<a class="back" href="../">← Vodomia Studio</a>
+<header>
+  <span class="badge">CANLI PROTOTİP</span>
+  <h1>Katip Takip</h1>
+  <p class="lead">Mahkeme kalemi için dosya ve iş takibi: HMK 150 son günü, kontrol tarihleri ve izin devri listesi. Tek HTML, çevrimdışı, hesap ve bulut yok.</p>
+  <div class="cta">
+    <a class="btn" href="app/">Demoyu aç</a>
+    <a class="btn secondary" href="#erken-erisim">Erken erişim / geri bildirim</a>
+  </div>
+</header>
+
+<h2>Neyi çözer?</h2>
+<div class="grid">
+  <div class="box"><strong>Dosya + iş</strong><span>Dosya numarası, kısa iş açıklaması ve kişisel kontrol tarihi; arama/filtre.</span></div>
+  <div class="box"><strong>HMK 150</strong><span>İşlemden kaldırılma tarihine üç takvim ayı; adli tatil/resmî tatil uzatması.</span></div>
+  <div class="box"><strong>İzin devri</strong><span>Bekleyen işleri tek tıkla yazdır/PDF; devralan ve not alanı.</span></div>
+  <div class="box"><strong>Yerel veri</strong><span>Yalnız tarayıcıda saklanır; JSON yedek/geri yükleme; dışarı gönderilmez.</span></div>
+</div>
+
+<div class="note"><strong>Önemli:</strong> Bu bir prototiptir; UYAP yerine geçmez. Hukuki son günler hesaplanmış veya elle girilmiş olabilir; her tarihi dosyadan doğrulayın. Gerçek/kurumsal veriyi kurumun izin verdiği ortamda kullanın.</div>
+
+<h2>Nasıl çalışır?</h2>
+<ol>
+  <li>“Demoyu aç” ile örnek kayıtlarla deneyin; gerçek veri girmeden tüm akışı görün.</li>
+  <li>Dosya no ve işi girin; kontrol tarihi/HMK 150 alanlarını doldurun.</li>
+  <li>İzin öncesi “Devir raporu”nu açın; kapsamı bekleyenler yapın, yazdırın/PDF alın.</li>
+  <li>Veriyi JSON olarak yedekleyin; tarayıcı/site verisini temizlemeden önce saklayın.</li>
+</ol>
+
+<h2>Kimin için?</h2>
+<p>Türkiye’de mahkeme kaleminde çalışan, dosya ve süre takibini tek ekranda tutmak isteyen katipler ve küçük hukuk ekipleri. Kişisel bir kontrol listesidir; kurumsal kayıt sistemi değildir.</p>
+
+<h2>Fiyat ve erken erişim</h2>
+<p>Beta süresince ücretsiz. Kullanım ve geri bildirim yeterli olursa çevrimdışı sürüm için düşük ücretli yıllık plan veya ekip lisansı planlanır; ödeme/mağaza adımı ayrıca kurucu onayına bağlıdır.</p>
+
+<section class="erken" id="erken-erisim">
+  <h2 style="margin-top:0">Erken erişim / geri bildirim</h2>
+  <p>Katip Takip’i denediniz mi? Hangi ekran/akış eksik, hangi hata çıktı, hangi özellik için ödeme yapardınız? GitHub üzerinden kısa bir kayıt bırakın; her kayıt ürün milestone’larına girer.</p>
+  <div class="cta">
+    <a class="btn" href="https://github.com/Vodomia/studio-sites/issues/new?template=early-access.yml&title=Katip%20Takip%20erken%20eri%C5%9Fim">Erken erişim kaydı</a>
+    <a class="btn secondary" href="https://github.com/Vodomia/studio-sites/issues/new?template=feedback.yml&title=Katip%20Takip%20geri%20bildirim">Geri bildirim</a>
+  </div>
+  <p style="font-size:13px;margin-bottom:0">GitHub hesabı yoksa e-posta/telefon kanalı eklenecek; şimdilik bu kanal açık.</p>
+</section>
+
+<footer>
+  <p>Vodomia Studio · Katip Takip prototipi · <a href="../">diğer ürünler</a> · <a href="https://github.com/Vodomia/studio-sites/issues">tüm geri bildirimler</a></p>
+</footer>
+</div>
+</body>
+</html>

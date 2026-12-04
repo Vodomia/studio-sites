@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vodomia Studio — küçük, çevrimdışı ürünler</title>
+<meta name="description" content="Vodomia Studio: Katip Takip, Mahfuz, On Path ve English Quiz için canlı demolara ve erken erişime açık ürün sayfası.">
+<style>
+:root{color-scheme:light dark;--bg:#f6f5ef;--card:#fff;--ink:#1b2a22;--muted:#526258;--line:#d9ded7;--accent:#1b6b47;--accent2:#0b5c8a;--soft:#eaf2ec}
+@media(prefers-color-scheme:dark){:root{--bg:#111812;--card:#1b241d;--ink:#e8efe9;--muted:#a9b8ad;--line:#344238;--accent:#8bd3a8;--accent2:#8cc8f0;--soft:#223128}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 56px}
+header{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:26px}
+.brand{display:flex;gap:12px;align-items:center}.mark{width:40px;height:40px;border-radius:11px;background:var(--accent);color:var(--card);display:grid;place-items:center;font-weight:800}
+h1{font-size:30px;line-height:1.15;margin:0;letter-spacing:-.03em}.sub{color:var(--muted);margin:4px 0 0;font-size:14px}
+.nav{display:flex;gap:10px;flex-wrap:wrap}.nav a{color:var(--accent2);text-decoration:none;font-weight:650;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);min-height:44px;display:inline-flex;align-items:center}
+.intro{max-width:720px;margin:0 0 26px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.card h2{font-size:20px;margin:0;line-height:1.2}.badge{align-self:flex-start;font-size:12px;font-weight:750;padding:4px 9px;border-radius:99px;background:var(--soft);color:var(--accent)}
+.badge.dev{background:#fff3df;color:#7a4b00}.badge.soon{background:#eef0f4;color:#4b5563}
+.card p{color:var(--muted);margin:0;font-size:14.5px}
+.card ul{margin:0;padding-left:18px;color:var(--muted);font-size:14px}
+.cta{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border-radius:9px;text-decoration:none;font-weight:720;border:1px solid var(--accent);background:var(--accent);color:#fff}
+.btn.secondary{background:var(--card);color:var(--ink);border-color:var(--line)}
+.btn:focus-visible,.nav a:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer a{color:var(--accent2)}
+@media(prefers-color-scheme:dark){.btn{color:#0f1a13}.badge.dev{background:#3d2e16;color:#f5c77e}.badge.soon{background:#26303a;color:#c4ceda}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="brand"><div class="mark" aria-hidden="true">V</div><div><h1>Vodomia Studio</h1><p class="sub">Küçük, çevrimdışı ürünler ve hikâyeler.</p></div></div>
+  <nav class="nav" aria-label="Ürünler">
+    <a href="#katip">Katip Takip</a><a href="#mahfuz">Mahfuz</a><a href="#onpath">On Path</a><a href="#quiz">English Quiz</a>
+  </nav>
+</header>
+<p class="intro">Bu sayfa ürünlerimizi gerçek kullanıcıya açtığımız yerdir. Her ürün için canlı demo veya erken erişim bağlantısı, kısa kapsam ve geri bildirim kanalı var. Prototipler hukuki/mali karar yerine geçmez; kaynak dosyadan doğrulayın.</p>
+<main class="grid">
+  <section class="card" id="katip">
+    <span class="badge">CANLI DEMO</span>
+    <h2>Katip Takip</h2>
+    <p>Mahkeme kalemi için dosya, HMK 150 son günü ve izin devri listesi. Tek HTML, çevrimdışı, hesap yok.</p>
+    <ul><li>Dosya no + kısa iş + kontrol tarihi</li><li>HMK 150 üç ay + tatil uzatması</li><li>Bekleyen işler devir raporu / PDF</li></ul>
+    <div class="cta"><a class="btn" href="katip/">Demoyu aç</a><a class="btn secondary" href="katip/#erken-erisim">Erken erişim</a></div>
+  </section>
+  <section class="card" id="mahfuz">
+    <span class="badge dev">ERKEN ERİŞİM</span>
+    <h2>Mahfuz</h2>
+    <p>Tasavvuf müziği arşivi ve restorasyon pilotu. Private preview; yayın öncesi kaynak/izin kontrolü.</p>
+    <ul><li>Restorasyon öncesi/sonrası örnek</li><li>Kitap ve video hattı</li><li>İzinli/kamu malı kaynak</li></ul>
+    <div class="cta"><a class="btn" href="mahfuz/">Erken erişim</a><a class="btn secondary" href="https://github.com/Vodomia/studio-sites/issues/new?template=early-access.yml&title=Mahfuz%20erken%20eri%C5%9Fim">Geri bildirim</a></div>
+  </section>
+  <section class="card" id="onpath">
+    <span class="badge">YAYINDA</span>
+    <h2>On Path</h2>
+    <p>İngilizce kısa hadis hikâyeleri. Kaynak kartı, sentetik ses beyanı ve günlük kısa video ritmi.</p>
+    <ul><li>45–60 sn dikey Shorts</li><li>Kaynak/atıf görünür</li><li>Yeni videolar kanalda</li></ul>
+    <div class="cta"><a class="btn" href="https://www.youtube.com/channel/UC5NFT0pRGfExmV5pb0cPrdQ" rel="noopener">YouTube kanalı</a></div>
+  </section>
+  <section class="card" id="quiz">
+    <span class="badge soon">GELİŞTİRMEDE</span>
+    <h2>English Quiz</h2>
+    <p>Çevrimdışı İngilizce kelime quizi. 20 kelime/10 soruluk Flutter prototipi; mağaza yayını yok.</p>
+    <ul><li>Yerel, hesapsız</li><li>Reklam/ödeme SDK yok</li><li>Erken erişim geri bildirimi açık</li></ul>
+    <div class="cta"><a class="btn" href="https://github.com/Vodomia/studio-sites/issues/new?template=early-access.yml&title=English%20Quiz%20erken%20eri%C5%9Fim">Erken erişim</a></div>
+  </section>
+</main>
+<footer>
+  <p>Vodomia Studio prototipleri. Katip Takip UYAP yerine geçmez; hukuki tarihleri dosyadan doğrulayın. Mahfuz yayını kaynak/izin kontrolüne bağlıdır. Geri bildirim: <a href="https://github.com/Vodomia/studio-sites/issues/new?template=feedback.yml">GitHub Issues</a>.</p>
+</footer>
+</div>
+</body>
+</html>

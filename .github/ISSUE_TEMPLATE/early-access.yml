@@ -1,0 +1,50 @@
+name: Erken erişim / Early access
+description: Katip Takip, Mahfuz, English Quiz veya On Path için erken erişim kaydı.
+title: "[Erken erişim] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bu form bir erken erişim/geri bildirim kaydıdır. E-posta vermek zorunlu değildir; ürün ekibiyle iletişim için kullanılır. Verdiğiniz bilgiler herkese açık bir GitHub issue'da görünür.
+  - type: dropdown
+    id: product
+    attributes:
+      label: Ürün
+      options:
+        - Katip Takip
+        - Mahfuz
+        - English Quiz
+        - On Path
+    validations:
+      required: true
+  - type: input
+    id: role
+    attributes:
+      label: Rol / bağlam
+      description: Örn. mahkeme katibi, hukuk bürosu, tasavvuf dinleyicisi, İngilizce öğrencisi.
+      placeholder: Mahkeme katibi
+    validations:
+      required: true
+  - type: input
+    id: contact
+    attributes:
+      label: E-posta (isteğe bağlı)
+      description: Yalnız erken erişim/geri bildirim için; herkese açık issue'da görünür.
+      placeholder: ad@ornek.com
+    validations:
+      required: false
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Ne için kullanmak istersiniz?
+      description: Hangi işi/akışı çözmek istiyorsunuz? Hangi özellik sizin için kritik?
+      placeholder: "Örn. izne ayrılmadan önce bekleyen dosyaları tek listeye almak..."
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Onay
+      options:
+        - label: Bu kaydın herkese açık bir GitHub issue'da görüneceğini biliyorum.
+          required: true

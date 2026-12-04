@@ -1,0 +1,957 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Katip Takip — V8 Çalışma Önizlemesi</title>
+  <script>
+    try { const t=(localStorage.getItem('kt-v8-theme')||localStorage.getItem('kt-v7-theme')||localStorage.getItem('kt-v6-theme')||localStorage.getItem('kt-v5-theme')||localStorage.getItem('kt-v4-theme')); document.documentElement.dataset.theme=t==='dark'||t==='light'?t:(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'); }
+    catch (_) { document.documentElement.dataset.theme='light'; }
+  </script>
+  <style>
+    :root {
+      font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+      font-synthesis:none; color-scheme:light;
+      --bg:#f6f7f9; --surface:#ffffff; --surface2:#f0f2f6; --ink:#202936; --muted:#4e5c6d;
+      --soft:#5f6d7d; --line:#d7dce5; --accent:#315fab; --accent-hover:#254d92; --accent-tint:#eaf0fc;
+      --danger:#a23d39; --danger-bg:#fcebea; --warning:#865513; --warning-bg:#fff3df;
+      --ok:#257049; --ok-bg:#eaf6ee; --shadow:0 16px 52px rgba(24,42,45,.1);
+    }
+    /* V4.1 graphite: neutral charcoal surfaces, restrained blue focus/accent.
+       Only semantic success messages retain green. */
+    :root[data-theme="dark"] {
+      color-scheme:dark; --bg:#121419; --surface:#1c1f26; --surface2:#252a34; --ink:#f0f2f7;
+      --muted:#b7bfcc; --soft:#9ba6b8; --line:#39414e; --accent:#90b4ff; --accent-hover:#b2ccff;
+      --accent-tint:#273550; --danger:#ffaaa5; --danger-bg:#462a30; --warning:#f7c77f;
+      --warning-bg:#443422; --ok:#95d4b5; --ok-bg:#293d35; --shadow:0 16px 52px rgba(0,0,0,.36);
+    }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; color:var(--ink); background:var(--bg); font-size:15px; line-height:1.45; }
+    button,input,select,textarea { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.5; }
+    :focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+    .page { max-width:1260px; margin:0 auto; padding:0 34px 60px; }
+    .topbar { height:68px; border-bottom:1px solid var(--line); display:flex; align-items:center; justify-content:space-between; gap:20px; }
+    .brand { display:flex; align-items:center; gap:11px; font-weight:780; font-size:17px; letter-spacing:-.55px; white-space:nowrap; }
+    .brand-mark { display:grid; place-items:center; background:var(--ink); color:var(--surface); width:34px; height:34px; border-radius:9px; font-size:13px; letter-spacing:-1px; }
+    .brand .divider { display:inline-block; width:1px; height:18px; background:var(--line); margin:0 1px; }
+    .brand-sub { font-size:13px; letter-spacing:0; font-weight:500; color:var(--soft); }
+    .top-actions { display:flex; gap:5px; align-items:center; flex-wrap:wrap; justify-content:flex-end; }
+    .tool-btn { appearance:none; background:transparent; border:1px solid transparent; color:var(--ink); border-radius:9px; padding:9px 12px; font-size:14px; font-weight:600; }
+    .tool-btn:hover { background:var(--surface2); border-color:var(--line); }
+    .tool-btn.primary-outline { border-color:var(--line); background:var(--surface); }
+    .tool-btn svg { vertical-align:-3px; margin-right:5px; }
+    .icon-btn { border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:10px; width:37px; height:37px; display:inline-grid; place-items:center; }
+    .icon-btn:hover { background:var(--surface2); }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    .heading { display:none; }
+    .heading h1 { margin:0; font-size:27px; letter-spacing:-1.1px; line-height:1.1; font-weight:760; }
+    .heading p { margin:0; color:var(--muted); font-size:14px; }
+    .preview { color:var(--accent); font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:.6px; background:var(--accent-tint); border:1px solid var(--line); padding:3px 8px; border-radius:99px; margin-left:auto; }
+    .capture { margin-top:21px; background:var(--surface); border:1px solid var(--line); border-radius:11px; padding:15px 19px; box-shadow:0 1px 3px rgba(0,0,0,.02); }
+    .capture-head { display:flex; justify-content:space-between; gap:15px; align-items:center; margin-bottom:12px; }
+    .capture-head strong { font-size:15px; font-weight:730; }
+    .shortcut { color:var(--soft); font-size:12px; }
+    kbd { display:inline-block; font:11px/1.25 ui-monospace,SFMono-Regular,Consolas,monospace; border:1px solid var(--line); border-bottom-width:2px; border-radius:4px; padding:2px 5px; color:var(--muted); background:var(--surface2); }
+    .capture-grid { display:grid; grid-template-columns:238px minmax(180px,1fr) 122px; gap:12px; align-items:end; }
+    .field-label { display:block; color:var(--muted); font-size:12px; font-weight:700; margin:0 0 5px; }
+    .pair { display:flex; align-items:center; height:44px; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--surface); }
+    .pair:focus-within { outline:2px solid var(--accent); outline-offset:0; }
+    .pair input { width:45%; height:100%; border:0; padding:0 11px; min-width:0; color:var(--ink); outline:none; background:transparent; font-weight:640; font-variant-numeric:tabular-nums; font-size:16px; }
+    .pair input:last-child { flex:1; }
+    .pair .slash { color:var(--soft); font-size:17px; }
+    .text-input, .select-input { width:100%; height:44px; border-radius:8px; padding:0 12px; color:var(--ink); background:var(--surface); border:1px solid var(--line); outline:none; font-size:15px; }
+    .text-input:focus, .select-input:focus, textarea:focus { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent-tint); }
+    .text-input::placeholder,textarea::placeholder { color:var(--soft); opacity:1; }
+    .solid-btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; border:1px solid var(--accent); background:var(--accent); color:#fff; border-radius:8px; padding:0 16px; height:44px; font-size:14px; font-weight:740; white-space:nowrap; }
+    :root[data-theme="dark"] .solid-btn { color:#101a2c; }
+    .solid-btn:hover { background:var(--accent-hover); }
+    .capture-bottom { padding-top:13px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+    .task-tags { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .task-tags button { border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--ink); padding:5px 10px; font-size:12px; }
+    .task-tags button:hover { background:var(--accent-tint); border-color:var(--accent); }
+    .bottom-group { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    #hmk150Capture[hidden] { display:none; }
+    .muted-label { color:var(--muted); font-size:12px; font-weight:650; }
+    .micro-select { border:1px solid var(--line); color:var(--ink); background:var(--surface2); border-radius:7px; padding:6px 8px; font-size:13px; }
+    .pills { display:inline-flex; align-items:center; gap:3px; padding:3px; border:1px solid var(--line); border-radius:8px; background:var(--surface2); }
+    .pill { border:0; padding:5px 10px; color:var(--muted); background:transparent; border-radius:5px; font-size:13px; font-weight:650; }
+    .pill.active { background:var(--surface); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.09); }
+    .custom-date { border:1px solid var(--line); color:var(--ink); border-radius:7px; padding:5px 6px; background:var(--surface); max-width:170px; font-size:13px; }
+    .ozet-serit { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px; margin-top:16px; }
+    .ozet-kart { display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:0; padding:11px 13px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); text-align:left; font-weight:500; }
+    .ozet-kart:hover { border-color:var(--accent); background:var(--surface2); }
+    .ozet-kart.active { border-color:var(--accent); background:var(--accent-tint); }
+    .ozet-kart span { min-width:0; font-size:12px; font-weight:650; color:var(--muted); overflow-wrap:anywhere; }
+    .ozet-kart strong { font-size:20px; line-height:1.1; font-variant-numeric:tabular-nums; letter-spacing:-.4px; }
+    .ozet-kart.acil strong { color:var(--danger); }
+    .ozet-kart.yakin strong { color:var(--warning); }
+    .ozet-kart.ik strong { color:var(--accent); }
+    @media (max-width:650px) { .ozet-serit { grid-template-columns:repeat(2,minmax(0,1fr)); } .bilgi-grid { grid-template-columns:1fr; } }
+    .list-area { margin-top:22px; }
+    .listbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:13px; }
+    .list-title { display:flex; align-items:baseline; gap:11px; }
+    .list-title h2 { margin:0; font-size:20px; letter-spacing:-.6px; }
+    .counts { font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .listtools { display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+    .searchbox { position:relative; min-width:290px; flex:1; max-width:370px; }
+    .searchbox svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--muted); }
+    .searchbox input { width:100%; height:41px; padding:0 55px 0 37px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); font-size:14px; }
+    .searchbox input:focus { border-color:var(--accent); outline:2px solid var(--accent-tint); }
+    .searchbox kbd { position:absolute; right:9px; top:10px; }
+    .filters { display:flex; gap:3px; align-items:center; background:var(--surface2); border:1px solid var(--line); padding:3px; border-radius:8px; }
+    .filter { border:0; padding:7px 12px; font-size:13px; color:var(--muted); font-weight:700; border-radius:5px; background:transparent; }
+    .filter.active { background:var(--surface); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.09); }
+    .list-surface { background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+    .table-head,.task-row { display:grid; grid-template-columns:44px 135px minmax(220px,1fr) 148px 54px; align-items:center; column-gap:7px; }
+    .table-head { min-height:43px; padding:0 13px; color:var(--soft); background:var(--surface2); text-transform:uppercase; letter-spacing:.5px; font-weight:740; font-size:11px; border-bottom:1px solid var(--line); }
+    .task-row { padding:12px 13px; min-height:67px; border-bottom:1px solid var(--line); }
+    .task-row:last-child { border-bottom:0; }
+    .task-row:hover { background:var(--surface2); }
+    .task-row.done { opacity:.77; }
+    .task-row.done .task-description { text-decoration:line-through; text-decoration-thickness:1px; }
+    .task-row.legal-risk-row { box-shadow:inset 3px 0 var(--danger); }
+    .task-row.legal-today-row { box-shadow:inset 3px 0 var(--warning); }
+    .complete { appearance:none; border:1.7px solid var(--soft); background:var(--surface); width:24px; height:24px; border-radius:7px; display:block; margin:0 0 0 5px; cursor:pointer; position:relative; }
+    .complete:checked { background:var(--ok); border-color:var(--ok); }
+    .complete:checked::after { content:'✓'; color:var(--surface); position:absolute; left:5px; top:-2px; font-size:21px; font-weight:700; }
+    .case-number { font-size:15px; font-weight:760; font-variant-numeric:tabular-nums; letter-spacing:-.2px; white-space:nowrap; }
+    .case-type { font-size:12px; color:var(--soft); margin-top:3px; }
+    .task-description { display:block; text-align:left; padding:0; border:0; background:none; color:var(--ink); font-size:15px; font-weight:540; max-width:100%; overflow-wrap:anywhere; }
+    .task-description:hover { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+    .dateblock { font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .dateblock strong { display:block; font-size:13px; font-weight:700; color:var(--ink); }
+    .dateblock.overdue strong { color:var(--danger); }
+    .dateblock.today strong { color:var(--warning); }
+    .dateblock.done-date strong { color:var(--ok); }
+    .postpone-menu { margin-top:5px; font-size:12px; }
+    .postpone-menu summary { color:var(--accent); cursor:pointer; font-weight:650; }
+    .postpone-options { display:flex; gap:4px; margin-top:4px; }
+    .postpone-options button { border:1px solid var(--line); border-radius:5px; padding:3px 6px; background:var(--surface); color:var(--ink); font-size:11px; cursor:pointer; }
+    .legal-alert { display:block; padding:6px 8px; margin:0 0 8px; border-radius:7px; background:var(--accent-tint); color:var(--ink); font-size:12px; line-height:1.35; font-weight:700; overflow-wrap:anywhere; }
+    .legal-alert.legal-risk { background:var(--danger-bg); color:var(--danger); }
+    .legal-alert.legal-today { background:var(--warning-bg); color:var(--warning); }
+    .legal-alert .legal-source { display:block; font-weight:500; opacity:.9; font-size:11px; }
+    .row-edit { background:transparent; border:1px solid transparent; color:var(--muted); border-radius:7px; width:36px; height:36px; display:grid; place-items:center; }
+    .row-edit:hover { background:var(--surface); border-color:var(--line); color:var(--accent); }
+    .empty { display:grid; place-items:center; min-height:170px; padding:24px; text-align:center; color:var(--muted); }
+    .empty strong { color:var(--ink); font-size:15px; }
+    .footer-note { font-size:12px; color:var(--muted); padding:17px 2px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+    .more-area { padding:12px; display:flex; justify-content:center; align-items:center; gap:12px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); }
+    .more-area[hidden] { display:none; }
+    .storage-alert { margin:16px 0 0; background:var(--danger-bg); color:var(--danger); border:1px solid var(--danger); border-radius:9px; padding:11px 14px; font-size:13px; font-weight:650; }
+    .storage-alert[hidden] { display:none; }
+    .status-note { margin-left:7px; color:var(--muted); font-size:12px; }
+    .filter[data-filter="urgent"]:not(.active) { color:var(--warning); }
+    .capture-note { font-size:12px; color:var(--soft); margin:8px 0 0; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } }
+    .link-btn { padding:0; border:0; background:none; color:var(--accent); font-weight:650; text-decoration:underline; text-underline-offset:3px; font-size:13px; }
+    dialog { border:1px solid var(--line); border-radius:16px; padding:0; background:var(--surface); color:var(--ink); width:min(650px,calc(100vw - 26px)); max-height:min(88vh,850px); box-shadow:var(--shadow); }
+    dialog::backdrop { background:rgba(7,10,18,.62); backdrop-filter:blur(2px); }
+    .modal-header { display:flex; justify-content:space-between; align-items:start; padding:19px 22px 17px; border-bottom:1px solid var(--line); gap:14px; }
+    .modal-header h2 { font-size:20px; margin:0; letter-spacing:-.55px; }
+    .modal-header p { margin:4px 0 0; font-size:13px; color:var(--muted); }
+    .modal-body { padding:20px 22px 22px; overflow-y:auto; max-height:calc(88vh - 86px); }
+    .modal-row { display:flex; gap:9px; align-items:center; }
+    .modal-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:17px; }
+    .secondary-btn { min-height:39px; padding:8px 13px; border-radius:8px; background:var(--surface2); border:1px solid var(--line); color:var(--ink); font-weight:650; font-size:14px; }
+    .secondary-btn:hover { background:var(--accent-tint); }
+    .secondary-btn.danger { color:var(--danger); }
+    .section-separator { border:0; border-top:1px solid var(--line); margin:20px 0; }
+    .snippet-list { margin-top:12px; border-top:1px solid var(--line); }
+    .snippet-row { display:flex; gap:13px; align-items:start; padding:13px 0; border-bottom:1px solid var(--line); }
+    .snippet-content { flex:1; min-width:0; }
+    .snippet-name { font-weight:720; font-size:14px; }
+    .snippet-text { color:var(--muted); font-size:13px; margin-top:4px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .snippet-buttons { display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end; }
+    .snippet-filters { display:flex; gap:6px; flex-wrap:wrap; margin:12px 0 4px; }
+    .snippet-filters button[aria-pressed="true"] { background:var(--accent-tint); border-color:var(--accent); color:var(--accent); }
+    .modal-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:13px; }
+    .modal-form-grid[hidden], .modal-form-grid > div[hidden], #degerKutusu[hidden] { display:none; }
+    .modal-form-grid .span2 { grid-column:1/-1; }
+    .bilgi-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:10px; }
+    .bilgi-kart { display:flex; justify-content:space-between; align-items:center; gap:8px; min-width:0; padding:7px 9px; border:1px solid var(--line); border-radius:7px; background:var(--surface2); font-size:12px; }
+    .bilgi-kart span:first-child { color:var(--muted); overflow-wrap:anywhere; }
+    .bilgi-kart span:last-child { font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums; text-align:right; }
+    textarea { display:block; min-height:90px; resize:vertical; padding:10px 12px; line-height:1.5; font-size:15px; width:100%; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:8px; }
+    .soft-notice { font-size:13px; color:var(--muted); background:var(--surface2); border:1px solid var(--line); border-radius:9px; padding:12px 13px; }
+    .result { background:var(--accent-tint); border-radius:9px; padding:13px; margin-top:12px; font-weight:650; }
+    .report-preview { overflow:auto; max-height:300px; margin-top:12px; border:1px solid var(--line); border-radius:9px; }
+    .report-preview table { width:100%; border-collapse:collapse; font-size:13px; }
+    .report-preview th,.report-preview td { border-bottom:1px solid var(--line); text-align:left; padding:9px; vertical-align:top; }
+    .report-preview th { background:var(--surface2); font-size:12px; }
+    .report-preview td { overflow-wrap:anywhere; }
+    .report-preview .report-legal { display:block; margin-top:4px; font-weight:700; color:var(--danger); }
+    .report-preview .report-footnote { margin-top:3px; color:var(--muted); font-size:12px; }
+    .report-fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+    .report-fields label { font-size:12px; color:var(--muted); font-weight:700; }
+    .report-fields input { margin-top:5px; }
+    .import-preview-summary { padding:12px; border-radius:9px; background:var(--surface2); border:1px solid var(--line); font-size:13px; }
+    .conflict-list { max-height:300px; overflow:auto; margin-top:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .conflict-card { border:1px solid var(--line); border-radius:9px; margin:0 0 10px; padding:11px; }
+    .conflict-card strong { display:block; margin-bottom:7px; }
+    .conflict-pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .conflict-pair > div { border-radius:6px; background:var(--surface2); padding:9px; min-width:0; font-size:12px; overflow-wrap:anywhere; white-space:pre-wrap; }
+    .conflict-card select { margin-top:10px; }
+    .safety-note { font-size:12px; color:var(--muted); margin-top:10px; }
+    .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:100; background:var(--ink); color:var(--surface); padding:11px 14px; border-radius:11px; box-shadow:var(--shadow); display:flex; gap:15px; align-items:center; max-width:min(440px,90vw); font-size:14px; }
+    .toast[hidden] { display:none; }
+    .toast button { border:0; color:var(--surface); background:transparent; text-decoration:underline; font-weight:700; }
+    .visually-report { display:none; }
+    @media(max-width:860px) {
+      .page { padding:0 19px 42px; }
+      .brand-sub { display:none; }
+      .brand .divider { display:none; }
+      .capture-grid { grid-template-columns:208px minmax(150px,1fr) 112px; gap:8px; }
+      .table-head,.task-row { grid-template-columns:38px 108px minmax(155px,1fr) 112px 38px; gap:5px; }
+      .task-row { padding:11px 9px; }
+      .table-head { padding:0 9px; }
+    }
+    @media(max-width:650px) {
+      .page { padding:0 13px 30px; }
+      .topbar { min-height:62px; height:auto; padding:10px 0; gap:8px; }
+      .brand { font-size:15px; gap:7px; }
+      .brand-mark { height:31px; width:31px; }
+      .tool-btn { padding:7px 7px; font-size:12px; }
+      .tool-btn svg { display:none; }
+      .icon-btn { width:34px; height:34px; }
+      .heading { padding:20px 0 12px; }
+      .heading h1 { font-size:23px; }
+      .heading p { width:100%; order:3; }
+      .preview { margin-left:auto; }
+      .capture { padding:13px; }
+      .capture-grid { grid-template-columns:1fr auto; gap:10px; }
+      .capture-grid .case-field { grid-column:1/-1; }
+      .capture-grid .task-field { grid-column:1; }
+      .capture-grid .submit-field { grid-column:2; }
+      .submit-field label { visibility:hidden; }
+      .capture-bottom { align-items:flex-start; }
+      .bottom-group { gap:5px; }
+      .pill { padding:6px 7px; font-size:12px; }
+      .listbar { align-items:stretch; }
+      .listtools { width:100%; }
+      .searchbox { max-width:unset; min-width:140px; }
+      .filters { width:100%; justify-content:space-around; flex-wrap:wrap; }
+      .filter { flex:1 1 auto; }
+      .table-head { display:none; }
+      .task-row { grid-template-columns:31px 100px minmax(0,1fr) 35px; min-height:77px; row-gap:5px; padding:11px 9px; }
+      .task-row .case-col { grid-column:2; grid-row:1; }
+      .task-row .desc-col { grid-column:3; grid-row:1 / span 2; }
+      .task-row .date-col { grid-column:2; grid-row:2; }
+      .task-row .done-col { grid-column:1; grid-row:1 / span 2; align-self:center; }
+      .task-row .action-col { grid-column:4; grid-row:1 / span 2; }
+      .dateblock strong,.dateblock { font-size:12px; }
+      .task-description { font-size:14px; }
+      .case-number { font-size:14px; }
+      .modal-header { padding:15px 15px 12px; }
+      .modal-body { padding:15px; }
+      .modal-form-grid { grid-template-columns:1fr; }
+      .modal-form-grid .span2 { grid-column:1; }
+      .report-fields,.conflict-pair { grid-template-columns:1fr; }
+      .snippet-row { display:block; }
+      .snippet-buttons { justify-content:flex-start; margin-top:8px; }
+    }
+    @media print {
+      @page { size:A4 portrait; margin:14mm; }
+      :root,:root[data-theme="dark"] { color-scheme:light; }
+      body { background:#fff !important; color:#111 !important; font:11pt/1.4 Arial,sans-serif; }
+      body > .page, body > dialog, body > .toast { display:none !important; }
+      .visually-report { display:block !important; color:#111 !important; }
+      #printSheet h1 { font-size:17pt; margin:0 0 6mm; }
+      #printSheet .printmeta { margin:0 0 6mm; color:#444; font-size:9pt; }
+      #printSheet table { width:100%; border-collapse:collapse; table-layout:fixed; }
+      #printSheet th,#printSheet td { border:1px solid #888; text-align:left; vertical-align:top; padding:7px 8px; font-size:9pt; overflow-wrap:anywhere; }
+      #printSheet th:nth-child(1) { width:23%; } #printSheet th:nth-child(3) { width:18%; } #printSheet th:nth-child(4) { width:15%; }
+      #printSheet tr { break-inside:avoid; }
+    }
+
+    .demo-banner { background:var(--accent-tint); border:1px solid var(--line); border-radius:9px; padding:10px 14px; font-size:13px; margin-top:14px; color:var(--ink); }
+    .demo-banner[hidden] { display:none; }
+    .search-scope { color:var(--muted); background:var(--accent-tint); border:1px solid var(--line); padding:8px 12px; border-radius:8px; font-size:13px; margin:0 0 10px; }
+    .search-scope[hidden] { display:none; }
+    .legal-hint { background:var(--surface2); border-left:3px solid var(--accent); padding:9px 11px; border-radius:5px; margin:0; font-size:13px; color:var(--muted); }
+    .legal-line { display:block; color:var(--accent); font-size:12px; font-weight:700; margin-top:3px; }
+    .legal-line.legal-risk { color:var(--danger); }
+    .case-reuse { margin-left:8px; }
+    .empty-action { margin-top:15px; }
+    .warning-inline { color:var(--warning); font-size:13px; font-weight:650; }
+    .date-quick { appearance:none; border:0; background:transparent; color:inherit; text-align:left; padding:0; display:block; cursor:pointer; }
+    .date-quick:hover strong { text-decoration:underline; text-underline-offset:3px; }
+    .date-quick[hidden] { display:none; }
+    .inline-date { width:142px; }
+    @media print { #printSheet th:nth-child(1) { width:18%; } #printSheet th:nth-child(3) { width:17%; } #printSheet th:nth-child(4) { width:18%; } #printSheet th:nth-child(5) { width:13%; } }
+    .legal-line.legal-today { color:var(--warning); }
+    .legal-line { font-size:13px; }
+    .storage-alert > button { margin:8px 0 0; display:block; }
+    .storage-alert > button[hidden] { display:none; }
+    .report-preview table { min-width:760px; }
+    @media print {
+      #printSheet th,#printSheet td { padding:6px 7px; font-size:9pt; }
+      #printSheet th:nth-child(1) { width:17%; }
+      #printSheet th:nth-child(2) { width:43%; }
+      #printSheet th:nth-child(3) { width:25%; }
+      #printSheet th:nth-child(4) { width:15%; }
+      #printSheet .report-legal { display:block; font-weight:700; margin-top:2mm; color:#111; }
+      #printSheet .report-footnote { display:block; font-size:8pt; margin-top:1mm; color:#333; }
+      #printSheet .printsign { margin-top:12mm; display:flex; justify-content:space-between; gap:12mm; font-size:9pt; }
+      #printSheet .printsign > span { width:43%; padding-top:3mm; border-top:1px solid #bbb; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">KT</span><span>Katip Takip</span><span class="divider"></span><span class="brand-sub">Kalem çalışma alanı</span></div>
+      <div class="top-actions" aria-label="Yardımcı işlemler">
+        <button type="button" class="tool-btn" id="snippetsBtn">Metinler</button>
+        <button type="button" class="tool-btn" id="toolsBtn">Araçlar</button>
+        <button type="button" class="tool-btn primary-outline" id="reportBtn">Rapor</button>
+        <button type="button" class="icon-btn" id="themeBtn" aria-label="Koyu temaya geç" title="Görünümü değiştir">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.6A8 8 0 0 1 8.4 4a8.2 8.2 0 1 0 11.6 11.6Z"/></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <div id="storageAlert" class="storage-alert" role="alert" hidden><span id="storageMessage"></span> <button type="button" id="rawBackupBtn" class="secondary-btn" hidden>Orijinal ham veriyi indir (.txt)</button></div><div id="demoBanner" class="demo-banner" hidden><strong>Örnek çalışma alanı.</strong> Buradaki değişiklikler kaydedilmez, gerçek işlerin ve metinlerin korunur. <button type="button" class="secondary-btn" id="exitDemoBtn">Gerçek işlerime dön</button></div>
+      <section class="capture" aria-labelledby="newTitle">
+        <div class="capture-head"><strong id="newTitle">Hızlı kayıt</strong><span class="shortcut"><kbd>Alt</kbd> + <kbd>N</kbd> ile odaklan</span></div>
+        <form id="quickForm" autocomplete="off">
+          <div class="capture-grid">
+            <div class="case-field">
+              <label class="field-label" for="caseYear">Dosya numarası</label>
+              <div class="pair"><input id="caseYear" inputmode="numeric" aria-label="Yıl" placeholder="2026" value="2026" required><span class="slash" aria-hidden="true">/</span><input id="caseNo" inputmode="numeric" aria-label="Esas numarası" placeholder="145" required></div>
+            </div>
+            <div class="task-field"><label class="field-label" for="taskText">Yapılacak iş</label><input class="text-input" id="taskText" type="text" list="taskSuggestions" placeholder="Örn. müzekkere cevabını kontrol et" maxlength="500" required><datalist id="taskSuggestions"><option value="Müzekkere cevabı kontrol edilecek"><option value="Ön inceleme tutanağı hazırlanacak"><option value="Tebligat parçası kontrol edilecek"><option value="Bilirkişi raporu tebliğe çıkarılacak"><option value="Gerekçeli karar yazılacak"><option value="Eksik gider avansı kontrol edilecek"></datalist><div class="task-tags" aria-label="Hazır iş açıklamaları"><button type="button" data-task-text="Tensip">Tensip</button><button type="button" data-task-text="İstinaf">İstinaf</button><button type="button" data-task-text="Keşif">Keşif</button></div></div>
+            <div class="submit-field"><label class="field-label" aria-hidden="true">&nbsp;</label><button class="solid-btn" type="submit">+ İşi ekle</button></div>
+          </div>
+          <div class="capture-bottom">
+            <div class="bottom-group"><span class="muted-label" title="Tarih yalnız kişisel kontrol için kullanılır, hukuki süre hesabı değildir.">Kişisel kontrol</span><div class="pills" id="duePills" aria-label="Kontrol tarihi"><button type="button" class="pill active" data-due="0" aria-pressed="true">Tarihsiz</button><button type="button" class="pill" data-due="7" aria-pressed="false">7 gün</button><button type="button" class="pill" data-due="14">14 gün</button><button type="button" class="pill" data-due="custom">Tarih seç</button></div><input class="custom-date" type="date" id="customDate" aria-label="Özel kişisel kontrol tarihi" hidden></div>
+            <div class="bottom-group"><label class="muted-label" for="caseType">Tür</label><select class="micro-select" id="caseType"><option>Esas</option><option>B.Esas</option><option>D.İş</option><option>Talimat</option><option>Tereke</option><option>Muhabere</option><option>HMK 150</option><option>Diğer</option></select></div>
+          </div>
+          <div id="hmk150Capture" class="bottom-group" hidden><label class="muted-label" for="hmk150Start">İşlemden kaldırılma tarihi</label><input class="custom-date" type="date" id="hmk150Start"><button type="button" class="secondary-btn" id="hmk150AddMonths">3 ay ekle</button><span id="hmk150Preview" class="muted-label" aria-live="polite">Tarihi seç.</span></div>
+          <div class="capture-note">Kontrol tarihi kişisel hatırlatmadır; hukuki son gün değildir. <button type="button" class="link-btn" id="repeatCase" hidden></button></div>
+        </form>
+      </section>
+      <section class="ozet-serit" aria-label="Hızlı bakış">
+        <button type="button" class="ozet-kart acil" data-ozet-filter="urgent"><span>Geciken / Bugün</span><strong id="ozet-acil">0</strong></button>
+        <button type="button" class="ozet-kart yakin" data-ozet-filter="upcoming"><span>Yaklaşan (3 Gün)</span><strong id="ozet-yakin">0</strong></button>
+        <button type="button" class="ozet-kart ik" data-ozet-filter="hmk150"><span>HMK 150</span><strong id="ozet-ik">0</strong></button>
+        <button type="button" class="ozet-kart" data-ozet-filter="open"><span>Bekleyen</span><strong id="ozet-toplam">0</strong></button>
+      </section>
+      <section class="list-area" aria-labelledby="listTitle">
+        <div class="listbar">
+          <div class="list-title"><h2 id="listTitle">İşlerim</h2><span class="counts" id="countLine" aria-live="polite"></span></div>
+          <div class="listtools">
+            <label class="searchbox"><span class="sr-only">Dosya veya iş ara</span><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Dosya no veya iş ara..." autocomplete="off"><kbd>Ctrl K</kbd></label>
+            <div class="filters" aria-label="İş durumu filtresi"><button class="filter active" type="button" data-filter="open" aria-pressed="true">Bekleyen</button><button class="filter" type="button" data-filter="all">Tümü</button><button class="filter" type="button" data-filter="urgent">Acil</button><button class="filter" type="button" data-filter="upcoming">Yaklaşan (3 gün)</button><button class="filter" type="button" data-filter="done">Bitenler</button></div>
+          </div>
+        </div>
+        <p id="searchScope" class="search-scope" hidden>Arama şu anda <strong>tüm işler</strong> içinde yapılıyor; tamamlanan kayıtlar da gösterilir.</p><div class="list-surface">
+          <div class="table-head" aria-hidden="true"><span></span><span>Dosya</span><span>Yapılacak iş</span><span>Kontrol / hukuki tarih</span><span></span></div>
+          <div id="taskList" aria-live="polite"></div>
+          <div id="moreArea" class="more-area" hidden><span id="moreInfo"></span><button type="button" id="moreBtn" class="secondary-btn">Daha fazla göster</button></div>
+        </div>
+      </section>
+    </main>
+    <div class="footer-note"><span>V8 önizleme · Tek dosya, çevrimdışı · Yerel kayıt tek başına yedek değildir; gerçek dosya bilgileri için kurum kurallarını gözet.</span><span><button type="button" class="link-btn" id="backupFooter">Yedeği indir</button><span id="saveMeta" class="status-note" aria-live="polite">Yerel kayıt kontrol ediliyor...</span><span id="legacyLastDownload" class="status-note" aria-live="polite"></span><span id="lastBackupMeta" class="status-note" aria-live="polite"></span></span></div>
+  </div>
+  <dialog id="snippetsDialog" aria-labelledby="snippetsTitle">
+    <div class="modal-header"><div><h2 id="snippetsTitle">Hızlı metinler</h2><p>Ara, kopyala, kendi kısa metnini sakla. Örnek metinlerin usule uygunluğunu kontrol et.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
+    <div class="modal-body">
+      <input type="search" class="text-input" id="snippetSearch" placeholder="Muhtıra, müzekkere, tedbir..." aria-label="Metin ara">
+      <div id="snippetFilters" class="snippet-filters" aria-label="Metin grubu"></div>
+      <div id="snippetList" class="snippet-list"></div>
+      <div class="modal-actions"><button type="button" class="secondary-btn" id="addSnippetBtn">+ Yeni metin</button></div>
+      <form id="snippetForm" hidden style="margin-top:14px">
+        <div class="modal-form-grid"><div class="span2"><label class="field-label" for="snippetName">Başlık</label><input class="text-input" id="snippetName" maxlength="100" required></div><div class="span2"><label class="field-label" for="snippetBody">Kopyalanacak metin</label><textarea id="snippetBody" maxlength="5000" required></textarea></div></div>
+        <div class="modal-actions"><button type="button" class="secondary-btn" id="snippetCancel">Vazgeç</button><button type="submit" class="solid-btn">Metni kaydet</button></div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="toolsDialog" aria-labelledby="toolsTitle">
+    <div class="modal-header"><div><h2 id="toolsTitle">Araçlar</h2><p>Yalnızca gerektiğinde açılan yardımcı işlemler.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
+    <div class="modal-body">
+      <strong>Tarih hesabı</strong>
+      <p style="color:var(--muted);font-size:13px;margin:5px 0 15px">Genel hesap takvim günü ekler. HMK 150 hesabı ilgili işteki üç takvim ayına adli tatil/HMK 104 ve resmî tatil kontrolünü uygular; sonucu dosyadan doğrula.</p>
+      <div class="modal-form-grid"><div><label class="field-label" for="calcStart">Başlangıç</label><input type="date" class="text-input" id="calcStart"></div><div><label class="field-label" for="calcDays">Eklenecek gün</label><input type="number" class="text-input" id="calcDays" value="14" min="0" max="3650"></div></div>
+      <div class="result" id="calcResult" aria-live="polite">Tarihi seç.</div>
+      <hr class="section-separator">
+      <strong>Adli tatil ve resmî tatiller</strong>
+      <p style="color:var(--muted);font-size:13px;margin:5px 0 10px">HMK 102 adli tatili <strong>20 Temmuz – 31 Ağustos</strong>. HMK 104: sürenin bitimi adli tatile rastlarsa, süre tatilin bitiminden itibaren bir hafta (7 Eylül) uzar; resmî tatile denk gelirse sonraki iş gününe kaydırılır.</p>
+      <div class="soft-notice" id="holidayTable"><strong>2026:</strong> 1 Oca · 19 Mar (13.00 arife) · 20–22 Mar (Ramazan) · 23 Nis · 1 May · 26 May (13.00 arife) · 27–30 May (Kurban) · 15 Tem · 30 Ağu · 28 Ek (13.00) · 29 Ek<br><strong>2027:</strong> 1 Oca · 8 Mar (13.00 arife) · 9–11 Mar (Ramazan) · 23 Nis · 1 May · 15 May (13.00 arife) · 16–19 May (Kurban) · 15 Tem · 30 Ağu · 28 Ek (13.00) · 29 Ek<br><span class="muted-label">Dini bayram, arife saati ve 1 Mayıs/15 Temmuz dayanağı birincil kaynakla doğrulanmadı. Hafta sonu ve yarım gün sonuçları yalnız uyarı olarak gösterilir; dosyadan kontrol et.</span></div>
+      <hr class="section-separator">
+      <details id="tariffTools">
+        <summary><strong>Harç ve AAÜT hesaplayıcıları</strong></summary>
+        <p style="color:var(--muted);font-size:13px;margin:8px 0 15px">Harç değerleri 2026 Harçlar Genel Tebliği (Seri 98) ve 492 sayılı Kanun m.28; vekalet değerleri 3.11.2026 AAÜT esas alınarak gösterilir. Dosya özelindeki tutarı ve uygulanacak tarifeyi kontrol et.</p>
+        <div class="result"><strong>Tarife hızlı bakış</strong><div id="tariffQuickView" aria-live="polite"></div></div>
+        <h3>Karar ve ilam harcı (bakiye)</h3>
+        <div class="modal-form-grid"><div><label class="field-label" for="kararDegeri">Kabul edilen dava değeri (TL)</label><input class="text-input" type="number" min="0" id="kararDegeri" placeholder="150000"></div><div><label class="field-label" for="alinanPesinHarc">Açılışta alınan peşin harç (TL)</label><input class="text-input" type="number" min="0" id="alinanPesinHarc" placeholder="0"></div></div>
+        <div class="result" id="kararHarcSonuc" aria-live="polite">Hesaplamak için kabul edilen dava değerini gir.</div>
+        <h3>Vekalet ücreti (AAÜT)</h3>
+        <div class="modal-form-grid"><div><label class="field-label" for="vekaletMahkeme">Mahkeme</label><select class="text-input" id="vekaletMahkeme"><option value="asliye">Asliye hukuk / ticaret</option><option value="tuketici">Tüketici mahkemesi</option></select></div><div><label class="field-label" for="vekaletKonu">Hesaplama türü</label><select class="text-input" id="vekaletKonu"><option value="nispi">Nispi (genel)</option><option value="kismi">Kısmi kabul / kısmi ret</option><option value="kismiMaddi">Kısmi maddi tazminat</option><option value="maddiRet">Maddi tazminat tam ret (maktu)</option><option value="maktu">Konusu para olmayan (maktu)</option></select></div></div>
+        <div class="modal-form-grid" id="vekaletTutarKutu"><div><label class="field-label" id="lblVek1" for="vekaletDeger">Dava miktarı (TL)</label><input class="text-input" type="number" min="0" id="vekaletDeger" placeholder="250000"></div><div id="kismiRetKutu" hidden><label class="field-label" for="vekaletRetDeger">Reddedilen miktar (TL)</label><input class="text-input" type="number" min="0" id="vekaletRetDeger" placeholder="50000"></div></div>
+        <div class="result" id="vekaletSonuc" aria-live="polite">Hesaplamak için dava miktarını gir.</div>
+        <h3>Dava açılış harcı ve gider avansı</h3>
+        <div class="modal-form-grid"><div><label class="field-label" for="davaTuru">Dava / işlem türü</label><select class="text-input" id="davaTuru"><option value="nispi">Nispi dava (1/4 peşin)</option><option value="cismani">Cismani zarar / ölüm (1/20)</option><option value="maktu">Maktu dava</option><option value="islah">Islah harcı farkı</option></select></div><div id="degerKutusu"><label class="field-label" for="davaDegeri">Dava değeri (TL)</label><input class="text-input" type="number" min="0" id="davaDegeri" placeholder="100000"></div></div>
+        <div class="modal-form-grid" id="islahEskiKutu" hidden><div><label class="field-label" for="eskiDeger">Önceki değer (TL)</label><input class="text-input" type="number" min="0" id="eskiDeger"></div><div><label class="field-label" for="yeniDeger">Yeni toplam değer (TL)</label><input class="text-input" type="number" min="0" id="yeniDeger"></div></div>
+        <div class="modal-form-grid"><div><label class="field-label" for="tarafSayisi">Toplam taraf sayısı</label><input class="text-input" type="number" min="1" max="100" id="tarafSayisi" value="2"></div></div>
+        <div class="result" id="harcSonuc" aria-live="polite">Hesaplama için geçerli tutarları ve taraf sayısını gir.</div>
+        <details style="margin-top:12px"><summary>Tarife ayarları</summary><p style="color:var(--muted);font-size:13px">Harç ve AAÜT tutarları değiştirilebilir ve bu tarayıcıda <code>kalemTarifeAyar</code> anahtarıyla saklanır. Tebligat ve ek gider avansı alanları kullanıcı ayarıdır.</p><div class="modal-form-grid" id="tariffSettings"></div><div class="modal-actions"><button type="button" class="secondary-btn" id="tariffReset">Varsayılanları yükle</button><button type="button" class="solid-btn" id="tariffSave">Ayarları kaydet</button></div></details>
+      </details>
+      <hr class="section-separator">
+      <strong>Verilerim</strong><p style="font-size:13px;color:var(--muted);margin:5px 0 13px">Yerel kayıt yedek değildir. file:// üzerinden veri saklama tarayıcıya göre değişebilir. JSON yedeği şifresizdir; güvenli sakla. Eski sürümden gelen yerel kayıtlar ilk açılışta yedeklenip aktarılır; eski JSON yedeklerini buradan önizleyip içe aktar.</p>
+      <div class="bottom-group"><button type="button" class="secondary-btn" id="backupBtn">JSON yedeği indir</button><select class="micro-select" id="restoreMode" aria-label="Yedek yükleme şekli"><option value="merge">Yedeği birleştir</option><option value="replace">V8 verisini yedekle değiştir</option></select><button type="button" class="secondary-btn" id="restoreBtn">Eski / V7 / V8 / V9 yedeğini yükle</button><input type="file" id="restoreFile" accept=".json,application/json" hidden><button type="button" class="secondary-btn" id="undoImportBtn" disabled>Son aktarımı geri al</button><button type="button" class="secondary-btn" id="startDemoBtn">Örneklerle dene</button><button type="button" class="secondary-btn danger" id="resetBtn">Tüm kayıtları sil</button></div>
+      <hr class="section-separator"><div class="soft-notice"><strong>Önizlemenin kapsamı:</strong> HMK 150 için girilen işlemden kaldırılma tarihine üç takvim ayı eklenir; sonuç adli tatile düşerse HMK 104 ile bir hafta uzatılır, resmî tatile düşerse sonraki iş gününe kaydırılır. Hafta sonu, yarım gün ve dini bayram tarihlerini dosyadan doğrula. Harç ve AAÜT hesaplamaları yardımcı sonuçlardır; dosya özelinde doğrulanmalıdır. Tarihi dosyadan doğrula; resmi dosya kaydının yerine geçmez.</div>
+    </div>
+  </dialog>
+  <dialog id="reportDialog" aria-labelledby="reportTitle">
+    <div class="modal-header"><div><h2 id="reportTitle">Devir raporu</h2><p>İzne ayrılırken yazdırılacak iş listesi.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
+    <div class="modal-body"><div class="bottom-group"><label class="muted-label" for="reportScope">Kapsam</label><select id="reportScope" class="micro-select"><option value="open">Yalnız bekleyenler</option><option value="all">Tüm işler</option></select></div><div class="report-fields"><label for="reportReceiver">Devralan (isteğe bağlı)<input id="reportReceiver" class="text-input" maxlength="100" placeholder="İsim"></label><label for="reportNote">Devir notu (isteğe bağlı)<input id="reportNote" class="text-input" maxlength="180" placeholder="Örn. İzin süresince takip"></label></div><div id="reportPreview" class="report-preview"></div><p class="safety-note">Rapor yalnızca yazdırma veya PDF çıktısı içindir. Hukuki tarihler kullanıcı girişidir, otomatik doğrulanmaz.</p><div class="modal-actions"><button type="button" class="secondary-btn close-modal">Kapat</button><button type="button" class="solid-btn" id="printBtn">Yazdır / PDF</button></div></div>
+  </dialog>
+  <dialog id="importDialog" aria-labelledby="importTitle">
+    <div class="modal-header"><div><h2 id="importTitle">Yedek aktarımını kontrol et</h2><p>Değişiklikler yalnızca onayından sonra uygulanır.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
+    <div class="modal-body"><div id="importSummary" class="import-preview-summary"></div><div id="importCounts" class="import-preview-summary" aria-live="polite"></div><div id="importConflicts" class="conflict-list"></div><div id="importQuarantine" class="conflict-list"></div><p class="safety-note" id="importRisk"></p><div class="modal-actions"><button type="button" class="secondary-btn" id="downloadQuarantineBtn">Karantinayı indir</button><button type="button" class="secondary-btn close-modal">Vazgeç</button><button type="button" class="solid-btn" id="importApplyBtn">Aktarımı uygula</button></div></div>
+  </dialog>
+  <dialog id="editDialog" aria-labelledby="editTitle">
+    <div class="modal-header"><div><h2 id="editTitle">İşi düzenle</h2><p>Değişiklikleri kaydettiğinde listeye dönersin.</p></div><button type="button" class="icon-btn close-modal" aria-label="Kapat">✕</button></div>
+    <form id="editForm" class="modal-body" autocomplete="off"><input type="hidden" id="editId"><div class="modal-form-grid">
+      <div><label class="field-label" for="editYear">Dosya yılı</label><input type="text" class="text-input" id="editYear" inputmode="numeric" required></div><div><label class="field-label" for="editNo">Dosya numarası</label><input type="text" class="text-input" id="editNo" inputmode="numeric" required></div><div><label class="field-label" for="editType">Tür</label><select id="editType" class="select-input"><option>Esas</option><option>B.Esas</option><option>D.İş</option><option>Talimat</option><option>Tereke</option><option>Muhabere</option><option>HMK 150</option><option>Diğer</option></select></div><div><label class="field-label" for="editDate">Kişisel kontrol tarihi (isteğe bağlı)</label><input type="date" class="text-input" id="editDate"></div><div><label class="field-label" for="editLegalDate">Hukuki son gün</label><input type="date" class="text-input" id="editLegalDate"></div><div><label class="field-label" for="editLegalNote">Süre dayanağı / başlangıç notu</label><input class="text-input" id="editLegalNote" maxlength="250" placeholder="Örn. Tebliğ tarihi, karar tarihi"></div><div class="span2" id="editHmk150Fields" hidden><label class="field-label" for="editHmk150Start">HMK 150 · işlemden kaldırılma tarihi</label><div class="bottom-group"><input type="date" class="text-input" id="editHmk150Start"><button type="button" class="secondary-btn" id="editHmk150AddMonths">3 ay ekle</button></div><p class="legal-hint">Son gün işlemden kaldırılma tarihine üç takvim ayı eklenerek hesaplanır; adli tatile düşerse HMK 104 ile bir hafta uzatılır, resmî tatile düşerse sonraki iş gününe kaydırılır. Hafta sonu ve yarım gün sonucu dosyadan doğrula.</p></div><div class="span2"><label class="field-label" for="editText">Yapılacak iş</label><textarea id="editText" maxlength="500" required></textarea></div>
+    </div><div class="modal-actions" style="justify-content:space-between"><button type="button" class="secondary-btn danger" id="deleteBtn">İşi sil</button><div class="bottom-group"><button type="button" class="secondary-btn close-modal">Vazgeç</button><button type="submit" class="solid-btn">Kaydet</button></div></div></form>
+  </dialog>
+  <div class="toast" id="toast" hidden role="status" aria-live="polite"><span id="toastText"></span><button type="button" id="undoBtn" hidden>Geri al</button></div>
+  <section class="visually-report" id="printSheet" aria-label="Yazdırılacak iş devir raporu"></section>
+  <script src="data-v9.js"></script>
+  <script>
+  (()=>{
+    'use strict';
+    // V7'nin gerçek verisine dokunmayıp yeni çalışma alanını ayrı tutar.
+    const KEY='katip-takip-v8-onizleme-v1';
+    const TARIFF_DEFAULTS={basvurma:732,maktuHarc:732,nispiOran:68.31,tebligat:300,avansEk:530,kesif:5188,vekaletAsliye:62000,vekaletTuketici:30000};
+    const TARIFF_LABELS={basvurma:'Başvurma harcı (TL)',maktuHarc:'Maktu karar harcı (TL)',nispiOran:'Nispi karar harcı (‰)',tebligat:'PTT tebligat (kullanıcı ayarı, TL)',avansEk:'Ek gider avansı (kullanıcı ayarı, TL)',kesif:'Keşif harcı (TL)',vekaletAsliye:'Asliye maktu vekalet sınırı (TL)',vekaletTuketici:'Tüketici maktu vekalet sınırı (TL)'};
+    let tariffSettings={...TARIFF_DEFAULTS};
+    const el=id=>document.getElementById(id);
+    const qa=(selector,root=document)=>Array.from(root.querySelectorAll(selector));
+    const pad=n=>String(n).padStart(2,'0');
+    const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+    const today=()=>iso(new Date());
+    const dayPlus=(date,days)=>{const [y,m,d]=date.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+Number(days))).toISOString().slice(0,10)};
+    const addCalendarMonths=(date,months)=>{if(!isISO(date)||!Number.isInteger(months))return'';const [year,month,day]=date.split('-').map(Number),target=month-1+months,targetYear=year+Math.floor(target/12),targetMonth=((target%12)+12)%12+1,lastDay=new Date(Date.UTC(targetYear,targetMonth,0)).getUTCDate();return`${targetYear}-${pad(targetMonth)}-${pad(Math.min(day,lastDay))}`};
+    // HMK 102 adli tatili 20 Temmuz–31 Ağustos. Resmî tatiller 2429 sayılı Kanun ve AIS-2008 2026–2027 tablosu.
+    // Dini bayram ve arife saatleri birincil kaynakla doğrulanmadı; yarım günler otomatik tatile çevrilmez.
+    const RESMI_TATIL_SABIT=['01-01','04-23','05-01','05-19','07-15','08-30','10-29'];
+    const RESMI_TATIL_BAYRAM={2026:[['03-20','03-22'],['05-27','05-30']],2027:[['03-09','03-11'],['05-16','05-19']]};
+    const YARIM_GUN_TATIL=['2026-03-19','2026-05-26','2026-10-28','2027-03-08','2027-05-15','2027-10-28'];
+    const isWeekend=date=>{const day=new Date(`${date}T00:00:00Z`).getUTCDay();return day===0||day===6};
+    const adliTatilMi=date=>{if(!isISO(date))return false;const month=Number(date.slice(5,7)),day=Number(date.slice(8,10));return(month===7&&day>=20)||month===8};
+    const resmiTatilMi=date=>{if(!isISO(date))return false;const md=date.slice(5);if(RESMI_TATIL_SABIT.includes(md))return true;const year=Number(date.slice(0,4));return(RESMI_TATIL_BAYRAM[year]||[]).some(([start,end])=>md>=start&&md<=end)};
+    const yarimGunTatilMi=date=>isISO(date)&&YARIM_GUN_TATIL.includes(date);
+    const sonrakiIsGunu=date=>{let t=date,limit=0;while((isWeekend(t)||resmiTatilMi(t))&&limit++<20)t=dayPlus(t,1);return t};
+    // HMK 104: sürenin bitimi adli tatile rastlarsa, adli tatilin bitiminden itibaren bir hafta uzar.
+    // 31 Ağustos + bir hafta = 7 Eylül; resmî tatile denk gelirse sonraki iş gününe kaydırılır.
+    const hmk104Uzat=date=>adliTatilMi(date)?sonrakiIsGunu(`${date.slice(0,4)}-09-07`):date;
+    function hmk150SonGun(start){
+      const raw=addCalendarMonths(start,3);
+      if(!raw)return{raw:'',due:'',reason:''};
+      if(adliTatilMi(raw))return{raw,due:hmk104Uzat(raw),reason:'adli'};
+      if(resmiTatilMi(raw))return{raw,due:sonrakiIsGunu(raw),reason:'resmi'};
+      if(yarimGunTatilMi(raw))return{raw,due:raw,reason:'yarim-gun'};
+      if(isWeekend(raw))return{raw,due:raw,reason:'hafta-sonu'};
+      return{raw,due:raw,reason:''};
+    }
+    const hmk150ReasonText={adli:'adli tatil/HMK 104 uzatması uygulandı',resmi:'resmî tatile denk geldiği için sonraki iş gününe kaydırıldı','yarim-gun':'yarım gün tatile denk geliyor; dosyadan doğrula','hafta-sonu':'hafta sonuna denk geliyor; HMK 93 kapsamını dosyadan doğrula'};
+    const nextBusinessDay=date=>{const day=new Date(`${date}T00:00:00Z`).getUTCDay();return day===6?dayPlus(date,2):day===0?dayPlus(date,1):date};
+    const dayDiff=d=>Math.round((Date.parse(d+'T00:00:00Z')-Date.parse(today()+'T00:00:00Z'))/86400000);
+    const prettyDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString('tr-TR',{day:'numeric',month:'short',year:'numeric'}):'—';
+    const id=()=>typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():`kt-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const normalize=s=>String(s??'').toLocaleLowerCase('tr-TR').replace(/ı/g,'i').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+    const normalizeYear=v=>{const s=String(v??'').trim();if(/^\d{4}$/.test(s)){const n=Number(s);return n>=1800&&n<=2199?s:null}if(/^\d{2}$/.test(s)){const n=Number(s),yr=new Date().getFullYear()%100;if(n<=yr+1)return String(2000+n);if(n>=80)return String(1900+n);return null}return null};
+    const normalizeNum=v=>/^\d{1,9}$/.test(String(v??'').trim())?String(Number(v)):null;
+    const parseCombined=v=>{const s=String(v??'').trim().replace(/\s+/g,'');let m=s.match(/^(\d{2}|\d{4})[\/.-](\d{1,9})$/);if(m)return{year:normalizeYear(m[1]),no:normalizeNum(m[2])};m=s.match(/^(\d{4})(\d{1,9})$/);if(m)return{year:normalizeYear(m[1]),no:normalizeNum(m[2])};m=s.match(/^(\d{2})(\d{3,9})$/);if(m)return{year:normalizeYear(m[1]),no:normalizeNum(m[2])};return null};
+    const isISO=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&!Number.isNaN(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d;
+    const emptyState=()=>({version:8,tasks:[],snippets:[],favorites:[],lastBackupAttemptAt:null,demo:false,revision:id()});
+    const sampleTasks=()=>[
+      {id:id(),year:'2026',no:'145',type:'Esas',text:'Müzekkere cevabı kontrol edilecek',due:dayPlus(today(),-1),legalDue:'',legalNote:'',done:false,created:Date.now()-6000},
+      {id:id(),year:'2026',no:'207',type:'Esas',text:'Ön inceleme tutanağı hazırlanacak',due:today(),legalDue:'',legalNote:'',done:false,created:Date.now()-5000},
+      {id:id(),year:'2025',no:'328',type:'Esas',text:'Bilirkişi raporu tebliğe çıkarılacak',due:dayPlus(today(),3),legalDue:'',legalNote:'',done:false,created:Date.now()-4000},
+      {id:id(),year:'2026',no:'41',type:'HMK 150',text:'İşlemden kaldırılan dosya incelenecek',due:'',legalDue:'',legalNote:'Başlangıç tarihi ve üç aylık süre dosyadan doğrulanmalı',done:false,created:Date.now()-3000},
+      {id:id(),year:'2024',no:'89',type:'Esas',text:'Eksik gider avansı kontrolü',due:dayPlus(today(),9),legalDue:'',legalNote:'',done:false,created:Date.now()-2000},
+      {id:id(),year:'2026',no:'114',type:'Esas',text:'Tebligat çıkarıldı',due:'',legalDue:'',legalNote:'',done:true,created:Date.now()-1000}
+    ];
+    const sampleSnippets=()=>[{id:id(),name:'Örnek: Müzekkere kontrolü',body:'Müzekkere cevabının gelip gelmediği kontrol edilecek.'}];
+    let state=emptyState(),lastRaw=null,writeBlocked=false,filter='open',returnFilter='open',dueMode='0',showCount=160,editingSnippetId=null,toastTimer=null,undoHandler=null,lastCase=null,rawRecovery=null,pendingImport=null,replaceBackupReady=false;
+    const IMPORT_UNDO_KEY='katip-takip-v8-import-undo-v1';
+    const MIGRATION_BACKUP_KEY='katip-takip-v8-legacy-migration-backup-v1';
+    const MIGRATION_DONE_KEY='katip-takip-v8-legacy-migration-done-v1';
+    const LEGACY_KEYS=['katipTakipV3','kalemIslerV2','kalemTarifeAyar','katipTakipMetinlerV1','katipTakipFavorilerV1','katipTakipSonIndirmeV1'];
+    function hasImportUndo(){try{return localStorage.getItem(IMPORT_UNDO_KEY)!==null}catch(_){return false}}
+    function storageAlert(message){
+      writeBlocked=true;
+      el('storageAlert').hidden=false;
+      el('storageMessage').textContent=message;
+      el('rawBackupBtn').hidden=rawRecovery===null;
+      el('saveMeta').textContent='⚠ Yerel kayıt doğrulanamadı';
+    }
+    function healthyState(raw){
+      if(!raw||raw.version!==8||raw.demo||!Array.isArray(raw.tasks)||!Array.isArray(raw.snippets)||raw.tasks.length>10000||raw.snippets.length>1500)throw Error('Geçersiz V8 veri yapısı');
+      const tasks=raw.tasks.map(coerceTask),snippets=raw.snippets.map(coerceSnippet);
+      if(new Set(tasks.map(x=>x.id)).size!==tasks.length||new Set(snippets.map(x=>x.id)).size!==snippets.length)throw Error('Mükerrer kayıt kimliği');
+      const favorites=Array.isArray(raw.favorites)?raw.favorites.filter(x=>typeof x==='string').slice(0,1500):[];
+      return{version:8,tasks,snippets,favorites:[...new Set(favorites)],lastBackupAttemptAt:typeof raw.lastBackupAttemptAt==='string'?raw.lastBackupAttemptAt:null,demo:false,revision:typeof raw.revision==='string'?raw.revision:id()};
+    }
+    function coerceTask(t){if(!t||typeof t!=='object')throw Error('Bozuk iş');const year=normalizeYear(t.year),no=normalizeNum(t.no),due=t.due??'',legalDue=t.legalDue??'',legalNote=t.legalNote??'';if(!year||!no||typeof t.text!=='string'||!t.text.trim()||t.text.length>500||typeof t.type!=='string'||t.type.length>50||typeof t.done!=='boolean'||typeof t.id!=='string'||t.id.length>120||!t.id||!(due===''||isISO(due))||!(legalDue===''||isISO(legalDue))||typeof legalNote!=='string'||legalNote.length>250)throw Error('Geçersiz iş alanı');return{id:t.id,year,no,type:t.type||'Esas',text:t.text,due,legalDue,legalNote,done:t.done,created:Number.isFinite(t.created)?t.created:Date.now()}};
+    function coerceSnippet(s){if(!s||typeof s.id!=='string'||!s.id||s.id.length>120||typeof s.name!=='string'||!s.name.trim()||s.name.length>100||typeof s.body!=='string'||!s.body.trim()||s.body.length>5000)throw Error('Bozuk metin');return{id:s.id,name:s.name,body:s.body}};
+    function v9ToV8(value){
+      if(!value||value.version!==9||!Array.isArray(value.tasks)||!Array.isArray(value.snippets))throw Error('V9 göç çıktısı doğrulanamadı');
+      const tasks=value.tasks.map(t=>coerceTask({id:t.id,year:t.year,no:t.no,type:t.kaynak?.tur==='hmk150'?'HMK 150':t.type,text:t.text,due:t.due,legalDue:t.legalDue,legalNote:t.legalNote,done:t.done,created:t.created}));
+      const snippets=value.snippets.map(coerceSnippet);
+      if(new Set(tasks.map(x=>x.id)).size!==tasks.length||new Set(snippets.map(x=>x.id)).size!==snippets.length)throw Error('V9 göç çıktısında yinelenen kimlik var');
+      return{version:8,tasks,snippets,favorites:Array.isArray(value.favorites)?[...new Set(value.favorites.filter(x=>typeof x==='string'))]:[],lastBackupAttemptAt:value.meta?.lastBackupAttemptAt||null,demo:false,revision:id()};
+    }
+    function migrateLegacyLocalData(){
+      if(localStorage.getItem(MIGRATION_DONE_KEY)==='true')return false;
+      const rawSources=Object.fromEntries(LEGACY_KEYS.map(key=>[key,localStorage.getItem(key)]).filter(([,raw])=>raw!==null));
+      if(!Object.keys(rawSources).length)return false;
+      if(!window.KatipMigrationV9)throw Error('Eski veri göç betiği yüklenemedi');
+      const backup=JSON.stringify({createdAt:new Date().toISOString(),sources:rawSources});
+      localStorage.setItem(MIGRATION_BACKUP_KEY,backup);
+      if(localStorage.getItem(MIGRATION_BACKUP_KEY)!==backup)throw Error('Göç öncesi geri alma yedeği doğrulanamadı');
+      const storage={};
+      for(const [key,raw] of Object.entries(rawSources)){try{storage[key]=JSON.parse(raw)}catch(_){storage[key]=raw}}
+      const migrated=window.KatipMigrationV9.migrateToV9({storage});
+      const counts=migrated.meta?.migration?.sayilar;
+      if(!counts||counts.transferred+counts.quarantined+counts.merged!==counts.source)throw Error('Eski veri göç sayımları tutarsız');
+      const v9Raw=JSON.stringify(migrated),v9Key=window.KatipMigrationV9.STORAGE_KEY;
+      localStorage.setItem(v9Key,v9Raw);
+      const savedV9=localStorage.getItem(v9Key);
+      if(savedV9!==v9Raw||JSON.parse(savedV9).version!==9)throw Error('V9 göç deposu doğrulanamadı');
+      const converted=v9ToV8(JSON.parse(savedV9));
+      const existingRaw=localStorage.getItem(KEY),existing=existingRaw===null?emptyState():healthyState(JSON.parse(existingRaw));
+      const taskIds=new Set(existing.tasks.map(x=>x.id)),taskSignatures=new Set(existing.tasks.map(x=>JSON.stringify([x.year,x.no,x.type,x.text.trim(),x.due,x.legalDue,x.done])));
+      const tasks=[...existing.tasks];
+      for(const task of converted.tasks){const signature=JSON.stringify([task.year,task.no,task.type,task.text.trim(),task.due,task.legalDue,task.done]);if(taskIds.has(task.id)||taskSignatures.has(signature))continue;tasks.push(task);taskIds.add(task.id);taskSignatures.add(signature)}
+      const snippetIds=new Set(existing.snippets.map(x=>x.id)),snippetSignatures=new Set(existing.snippets.map(x=>JSON.stringify([x.name.trim(),x.body])));
+      const snippets=[...existing.snippets];
+      for(const snippet of converted.snippets){const signature=JSON.stringify([snippet.name.trim(),snippet.body]);if(snippetIds.has(snippet.id)||snippetSignatures.has(signature))continue;snippets.push(snippet);snippetIds.add(snippet.id);snippetSignatures.add(signature)}
+      const lastBackupAttemptAt=[existing.lastBackupAttemptAt,converted.lastBackupAttemptAt].filter(Boolean).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]||null;
+      const v8Raw=JSON.stringify({...existing,tasks,snippets,favorites:[...new Set([...existing.favorites,...converted.favorites])],lastBackupAttemptAt,version:8,demo:false}),verified=healthyState(JSON.parse(v8Raw));
+      if(verified.tasks.length!==tasks.length||verified.snippets.length!==snippets.length)throw Error('V8 göç kaydı doğrulanamadı');
+      localStorage.setItem(KEY,v8Raw);
+      if(localStorage.getItem(KEY)!==v8Raw)throw Error('V8 ana kayıt doğrulanamadı');
+      for(const key of LEGACY_KEYS)if(rawSources[key]!==undefined&&localStorage.getItem(key)!==rawSources[key])throw Error(`Eski kaynak değişti: ${key}`);
+      localStorage.setItem(MIGRATION_DONE_KEY,'true');
+      if(localStorage.getItem(MIGRATION_DONE_KEY)!=='true')throw Error('Göç tamamlanma kaydı doğrulanamadı');
+      return true;
+    }
+    function load(){
+      try{
+        const raw=localStorage.getItem(KEY);
+        lastRaw=raw;
+        if(raw!==null)state=healthyState(JSON.parse(raw));else state=emptyState();
+        el('saveMeta').textContent=raw===null?'V8 boş çalışma alanı · Düzenli JSON yedeği al':'✓ Bu tarayıcıda kayıtlı · JSON yedeği al';
+        return true;
+      }catch(_){
+        rawRecovery=typeof lastRaw==='string'?lastRaw:null;
+        state=emptyState();
+        storageAlert(rawRecovery!==null?'Saklanan V8 verisi okunamadı. Üzerine yazmayı durdurdum. Önce orijinal ham veriyi indir; normal JSON yedeği boş çalışma alanını içermez.':'Tarayıcı depolamasına erişilemedi. Üzerine yazma engellendi. Tarayıcı ayarlarını kontrol et.');
+        return false;
+      }
+    }
+    function safeWrite(){
+      if(writeBlocked)return false;
+      try{
+        const remote=localStorage.getItem(KEY);
+        if(remote!==lastRaw){storageAlert('Veri başka sekmede değişti. Eski sayfadaki değişiklikleri kaydetmedim. Yeniden açmadan önce yedeklerini kontrol et.');return false}
+        state.revision=id();
+        const raw=JSON.stringify(state);
+        localStorage.setItem(KEY,raw);
+        if(localStorage.getItem(KEY)!==raw)throw Error('Yazma doğrulanamadı');
+        lastRaw=raw;
+        el('saveMeta').textContent='✓ Bu tarayıcıda kayıtlı · düzenli JSON yedeği al';
+        return true;
+      }catch(_){
+        storageAlert('Yerel depoya yazılamadı veya kayıt doğrulanamadı. Değişiklik geri alındı. Tarayıcı depolamasını kontrol et.');
+        return false;
+      }
+    }
+    function mutate(change,success){
+      if(writeBlocked){notify('Veriye müdahale durduruldu. Kayıt sorununu çözmeden işlem yapılamaz.');return false}
+      if(state.demo){
+        try { change(); render(); notify('ÖRNEK · '+success+' (gerçek veriye yazılmadı)'); return true }
+        catch(_){ notify('Örnek işlem uygulanamadı.'); return false }
+      }
+      let before;
+      try{
+        const remote=localStorage.getItem(KEY);
+        if(remote!==lastRaw){storageAlert('Başka sekmede değişiklik var. Bu sayfanın yazmasını durdurdum.');return false}
+        before=JSON.stringify(state);
+        change();
+        if(!safeWrite()){
+          state=JSON.parse(before);
+          render();
+          notify('İşlem kaydedilemedi; ekrandaki değişiklik geri alındı.');
+          return false;
+        }
+        render();notify(success);return true;
+      }catch(_){
+        if(before){try{state=JSON.parse(before)}catch(_e){}}
+        storageAlert('İşlem sırasında hata oluştu. Değişiklik kaydedilmedi.');
+        render();notify('Değişiklik uygulanmadı.');return false;
+      }
+    }
+    function notify(message,action){clearTimeout(toastTimer);el('toastText').textContent=message;undoHandler=action||null;el('undoBtn').hidden=!action;el('toast').hidden=false;toastTimer=setTimeout(()=>{el('toast').hidden=true;undoHandler=null},8000)}
+    const money=value=>`${Number(value).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})} ₺`;
+    function readTariffSettings(){try{const saved=JSON.parse(localStorage.getItem('kalemTarifeAyar')||'{}');tariffSettings=Object.fromEntries(Object.entries(TARIFF_DEFAULTS).map(([key,fallback])=>{const value=Number(saved[key]);return[key,Number.isFinite(value)&&value>=0&&value<=1e12?value:fallback]}))}catch(_){tariffSettings={...TARIFF_DEFAULTS}}}
+    function renderTariffSettings(){el('tariffSettings').innerHTML=Object.entries(TARIFF_LABELS).map(([key,label])=>`<div><label class="field-label" for="cfg_${key}">${label}</label><input class="text-input" type="number" min="0" step="any" id="cfg_${key}" value="${tariffSettings[key]}"></div>`).join('');el('tariffQuickView').innerHTML=`<div class="bilgi-grid">${[['Başvurma Harcı',money(tariffSettings.basvurma)],['Maktu Karar Harcı',money(tariffSettings.maktuHarc)],['Nispi Karar Harcı','‰'+Number(tariffSettings.nispiOran).toLocaleString('tr-TR')],['PTT Tebligat (kullanıcı ayarı)',money(tariffSettings.tebligat)],['Ek Gider Avansı (kullanıcı ayarı)',money(tariffSettings.avansEk)],['Keşif Harcı',money(tariffSettings.kesif)],['Asliye Vekalet',money(tariffSettings.vekaletAsliye)],['Tüketici Vekalet',money(tariffSettings.vekaletTuketici)]].map(([label,value])=>`<div class="bilgi-kart"><span>${label}</span><span>${value}</span></div>`).join('')}</div>`}
+    function saveTariffSettings(reset=false){const next={};for(const [key] of Object.entries(TARIFF_DEFAULTS)){const input=el(`cfg_${key}`),value=reset?TARIFF_DEFAULTS[key]:Number(input.value);if(!reset&&(input.value.trim()===''||!Number.isFinite(value)||value<0||value>1e12||(key==='nispiOran'&&value>1000))){notify('Tarife ayarlarında geçerli, sıfırdan küçük olmayan tutarlar gir.');input.focus();return}next[key]=value}try{if(!state.demo){localStorage.setItem('kalemTarifeAyar',JSON.stringify(next));if(localStorage.getItem('kalemTarifeAyar')!==JSON.stringify(next))throw Error('verify')}tariffSettings=next;renderTariffSettings();kararHarciHesapla();vekaletHesapla();harcHesapla();notify(state.demo?'ÖRNEK · Tarife ayarı yalnızca bu oturumda değişti.':reset?'Varsayılan tarife ayarları yüklendi.':'Tarife ayarları kaydedildi.')}catch(_){notify('Tarife ayarları kaydedilemedi; eski ayarlar korundu.')}}
+    function kararHarciHesapla(){const raw=el('kararDegeri').value,value=Number(raw),paid=Number(el('alinanPesinHarc').value||0);if(raw===''||!Number.isFinite(value)||value<0||!Number.isFinite(paid)||paid<0){el('kararHarcSonuc').textContent='Hesaplamak için geçerli dava değeri ve peşin harç gir.';return}const total=value>0?Math.max(tariffSettings.maktuHarc,value*tariffSettings.nispiOran/1000):tariffSettings.maktuHarc,balance=total-paid;el('kararHarcSonuc').innerHTML=`<div>Toplam karar ve ilam harcı (‰${tariffSettings.nispiOran}): <strong>${money(total)}</strong></div><div>Mahsup edilen peşin harç: − ${money(paid)}</div><div><strong>${balance>=0?'Tahsil edilecek bakiye':'İade edilecek fazla peşin harç'}: ${money(Math.abs(balance))}</strong></div>`}
+    function tekilNispiVekalet(amount,floor){if(amount<=0)return 0;const brackets=[[800000,.16],[800000,.15],[1600000,.14],[1600000,.13],[2400000,.11],[3200000,.08],[4000000,.05],[4800000,.03],[5600000,.02],[Infinity,.01]];let remaining=amount,total=0;for(const [limit,rate] of brackets){if(remaining<=0)break;const part=Math.min(remaining,limit);total+=part*rate;remaining-=part}return total<floor?(amount<floor?amount:floor):total}
+    function vekaletHesapla(){const kind=el('vekaletKonu').value,court=el('vekaletMahkeme').value,amountRaw=el('vekaletDeger').value,rejectedRaw=el('vekaletRetDeger').value,amount=Number(amountRaw),rejected=Number(rejectedRaw),partial=kind==='kismi'||kind==='kismiMaddi',lump=kind==='maktu'||kind==='maddiRet',floor=court==='tuketici'?tariffSettings.vekaletTuketici:tariffSettings.vekaletAsliye;el('vekaletTutarKutu').hidden=lump;el('kismiRetKutu').hidden=!partial;el('lblVek1').textContent=partial?'Kabul edilen miktar (TL)':'Dava miktarı (TL)';if(lump){el('vekaletSonuc').innerHTML=`Maktu vekalet ücreti: <strong>${money(floor)}</strong>`;return}if(amountRaw===''||!Number.isFinite(amount)||amount<0||(partial&&(rejectedRaw===''||!Number.isFinite(rejected)||rejected<0))){el('vekaletSonuc').textContent='Hesaplamak için geçerli dava miktarını gir.';return}const claimant=tekilNispiVekalet(amount,floor);if(partial){const defendant=kind==='kismiMaddi'?Math.min(tekilNispiVekalet(rejected,floor),claimant):tekilNispiVekalet(rejected,floor);el('vekaletSonuc').innerHTML=`<div>Davacı lehine vekalet ücreti: <strong>${money(claimant)}</strong></div><div>Davalı lehine vekalet ücreti: <strong>${money(defendant)}</strong></div><small>${kind==='kismiMaddi'?'AAÜT m.13/3 üst sınırı uygulandı.':'İlgili tarife hükmünü dosyadan doğrula.'}</small>`}else el('vekaletSonuc').innerHTML=`<div>Maktu sınır: ${money(floor)}</div><div>Hükmedilecek vekalet ücreti: <strong>${money(claimant)}</strong></div>`}
+    function harcHesapla(){const kind=el('davaTuru').value,valueRaw=el('davaDegeri').value,value=Number(valueRaw),oldRaw=el('eskiDeger').value,newRaw=el('yeniDeger').value,oldValue=Number(oldRaw),newValue=Number(newRaw),parties=Number(el('tarafSayisi').value);el('degerKutusu').hidden=kind==='maktu'||kind==='islah';el('islahEskiKutu').hidden=kind!=='islah';if(!Number.isInteger(parties)||parties<1||parties>100||(kind!=='maktu'&&kind!=='islah'&&(valueRaw===''||!Number.isFinite(value)||value<0))||(kind==='islah'&&(oldRaw===''||newRaw===''||!Number.isFinite(oldValue)||!Number.isFinite(newValue)||oldValue<0||newValue<=oldValue))){el('harcSonuc').textContent='Hesaplama için geçerli tutarları ve taraf sayısını gir.';return}const rate=tariffSettings.nispiOran/1000,avans=parties*5*tariffSettings.tebligat+tariffSettings.avansEk;let prepaid=0;if(kind==='islah'){const diff=newValue-oldValue;prepaid=diff*rate/4;el('harcSonuc').innerHTML=`<div>Artırılan değer: ${money(diff)}</div><div>Artırım için teorik peşin harç (1/4): <strong>${money(prepaid)}</strong></div><small>Islah veya talep artırımı niteliğini ve önceki tahsilatı UYAP'tan doğrula.</small>`;return}if(kind==='maktu')prepaid=tariffSettings.maktuHarc;else if(kind==='nispi')prepaid=Math.max(tariffSettings.maktuHarc,value*rate)/4;else prepaid=Math.max(tariffSettings.maktuHarc,value*rate)/20;const opening=tariffSettings.basvurma+prepaid;el('harcSonuc').innerHTML=`<div>Başvurma + peşin harç: ${money(opening)}</div><div>Gider avansı (${parties} taraf): ${money(avans)}</div><div><strong>Tahmini açılış toplamı: ${money(opening+avans)}</strong></div><small>PTT ve ek gider avansı ayarlardan değiştirilir. Muafiyet ve dosyaya özgü giderleri ayrıca kontrol et.</small>`}
+    readTariffSettings();
+    el('undoBtn').addEventListener('click',()=>{const fn=undoHandler;el('toast').hidden=true;undoHandler=null;clearTimeout(toastTimer);if(fn)fn()});
+    const formatCase=t=>`${t.year}/${t.no}`;
+    const nearestDate=t=>[t.due,t.legalDue].filter(Boolean).sort()[0]||'9999-12-31';
+    function postponeTask(task,days){if(task.done||!task.due||![7,14].includes(days))return;const due=nextBusinessDay(dayPlus(task.due,days));mutate(()=>{task.due=due},`Kontrol tarihi ${days} gün ertelendi.`)}
+    const isUrgent=t=>!t.done&&[t.due,t.legalDue].some(d=>d&&dayDiff(d)<=0);
+    const taskStatus=t=>{
+      if(t.done)return{main:'Tamamlandı',sub:'',cls:'done-date'};
+      if(!t.due)return{main:'Kontrol yok',sub:'Tarih belirlenmedi',cls:''};
+      const diff=dayDiff(t.due);
+      if(diff<0)return{main:'Kontrol gecikti',sub:prettyDate(t.due),cls:'overdue'};
+      if(diff===0)return{main:'Kontrol bugün',sub:prettyDate(t.due),cls:'today'};
+      return{main:prettyDate(t.due),sub:`Kontrole ${diff} gün`,cls:''};
+    };
+    function filteredTasks(){
+      const raw=el('search').value.trim(),parsed=parseCombined(raw),nt=normalize(raw);
+      return state.tasks.filter(t=>{
+        if(filter==='open'&&t.done)return false;
+        if(filter==='done'&&!t.done)return false;
+        if(filter==='urgent'&&!isUrgent(t))return false;
+        if(filter==='upcoming'&&(t.done||!t.due||dayDiff(t.due)<1||dayDiff(t.due)>3))return false;
+        if(filter==='hmk150'&&(t.done||t.type!=='HMK 150'))return false;
+        if(!raw)return true;
+        if(parsed){return!!(parsed.year&&parsed.no&&t.year===parsed.year&&t.no===parsed.no)}
+        return normalize(`${t.year}/${t.no} ${t.type} ${t.text} ${t.legalNote}`).includes(nt)||normalize(`${t.year.slice(-2)}/${t.no}`).includes(nt)||normalize(`${t.year}${t.no}`).includes(nt);
+      }).sort((a,b)=>Number(a.done)-Number(b.done)||nearestDate(a).localeCompare(nearestDate(b))||(b.created||0)-(a.created||0));
+    }
+    function render(){el('undoImportBtn').disabled=!hasImportUndo();el('demoBanner').hidden=!state.demo;el('backupBtn').disabled=el('backupFooter').disabled=el('restoreBtn').disabled=el('resetBtn').disabled=state.demo;el('startDemoBtn').disabled=state.demo;if(state.demo)el('saveMeta').textContent='ÖRNEK · İşlemler kaydedilmez';renderLastBackup();const open=state.tasks.filter(t=>!t.done),late=open.filter(t=>t.due&&dayDiff(t.due)<0).length,legalLate=open.filter(t=>t.legalDue&&dayDiff(t.legalDue)<0).length,day=open.filter(t=>[t.due,t.legalDue].some(d=>d&&dayDiff(d)===0)).length;el('ozet-acil').textContent=open.filter(isUrgent).length;el('ozet-yakin').textContent=open.filter(t=>t.due&&dayDiff(t.due)>=1&&dayDiff(t.due)<=3).length;el('ozet-ik').textContent=open.filter(t=>t.type==='HMK 150').length;el('ozet-toplam').textContent=open.length;qa('.ozet-kart').forEach(b=>{const a=b.dataset.ozetFilter===filter;b.classList.toggle('active',a);b.setAttribute('aria-pressed',String(a))});let summary=`${open.length} bekleyen · ${late} kontrol gecikti · ${legalLate} hukuki tarih geçti · ${day} bugün`;const tasks=filteredTasks(),searched=!!el('search').value.trim();if(searched||filter!=='open')summary+=` · ${tasks.length} sonuç`;el('countLine').textContent=summary;el('searchScope').hidden=!searched;el('searchScope').textContent=/^\d{2}[\/.-]\d{1,9}$/.test(el('search').value.trim())&&!parseCombined(el('search').value.trim())?.year?'İki haneli yıl belirsiz. Örnek: 1935/412 veya 2035/412 yaz.':filter==='all'?'Arama tüm işlerde yapılıyor; tamamlanan kayıtlar da gösterilir.':'Arama seçili durum filtresi içinde yapılıyor.';
+      const shown=tasks.slice(0,showCount);el('moreArea').hidden=shown.length>=tasks.length;el('moreInfo').textContent=`${shown.length} / ${tasks.length} iş`;if(!tasks.length){el('taskList').innerHTML=state.tasks.length?`<div class="empty"><div><strong>${searched?'Eşleşen iş yok.':'Bu filtrede kayıt yok.'}</strong><div>${searched?'Dosya numarasını veya açıklamayı değiştir.':'Diğer durumlara bakabilir veya yeni iş ekleyebilirsin.'}</div></div></div>`:`<div class="empty"><div><strong>İlk işini ekleyebilirsin.</strong><div>Hızlı kayıt yukarıda. İstersen örnek kayıtlarla da deneyebilirsin.</div><button class="secondary-btn empty-action" type="button" id="loadDemoBtn">6 örnek işle dene</button></div></div>`;return}
+      el('taskList').innerHTML=shown.map(t=>{const s=taskStatus(t),ld=t.legalDue?dayDiff(t.legalDue):null,level=!t.done&&ld!==null&&ld<0?'legal-risk':!t.done&&ld===0?'legal-today':'',legal=t.legalDue?`<span class="legal-alert ${level}" title="${esc('Kaydedilmiş, doğrulanmamış hukuki tarih'+(t.legalNote?' · '+t.legalNote:''))}">${!t.done&&ld<0?'⚠ Hukuki tarih geçti':!t.done&&ld===0?'⚠ Hukuki son gün bugün':'Hukuki son gün'} · ${esc(prettyDate(t.legalDue))}<span class="legal-source">Hesaplanan veya girilen · dosyadan doğrula</span></span>`:'';return `<div class="task-row ${t.done?'done':''} ${level?' '+level+'-row':''}" data-id="${esc(t.id)}"><div class="done-col"><input class="complete" type="checkbox" data-action="toggle" aria-label="${esc(formatCase(t))} işini ${t.done?'geri al':'tamamla'}" ${t.done?'checked':''}></div><div class="case-col"><div class="case-number">${esc(formatCase(t))}</div><div class="case-type">${esc(t.type)}</div></div><div class="desc-col"><button class="task-description" type="button" data-action="edit">${esc(t.text)}</button></div><div class="date-col">${legal}<button class="date-quick" type="button" data-action="date" title="Kişisel kontrol tarihini hızlı değiştir" aria-label="${esc(formatCase(t))} kişisel kontrol tarihini değiştir"><span class="dateblock ${s.cls}"><strong>${esc(s.main)}</strong>${s.sub?`<span>${esc(s.sub)}</span>`:''}</span></button>${!t.done&&t.due?`<details class="postpone-menu"><summary>Ertele</summary><div class="postpone-options"><button type="button" data-action="postpone" data-days="7">+7 gün</button><button type="button" data-action="postpone" data-days="14">+14 gün</button></div></details>`:''}</div><div class="action-col"><button class="row-edit" type="button" data-action="edit" title="Düzenle" aria-label="${esc(formatCase(t))} düzenle"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20h9M16.2 4.5a2.1 2.1 0 0 1 3 3L9 17.7 5 19l1.3-4.1L16.2 4.5Z"/></svg></button></div></div>`}).join('')}
+    function setFilter(v){filter=v;showCount=160;qa('.filter').forEach(b=>{const a=b.dataset.filter===v;b.classList.toggle('active',a);b.setAttribute('aria-pressed',String(a))});render()}
+    qa('.filter').forEach(b=>b.addEventListener('click',()=>{if(el('search').value.trim())returnFilter=b.dataset.filter;setFilter(b.dataset.filter)}));
+    qa('.ozet-kart').forEach(b=>b.addEventListener('click',()=>{if(el('search').value.trim())returnFilter=b.dataset.ozetFilter;setFilter(b.dataset.ozetFilter)}));
+    let previousSearch='';el('search').addEventListener('input',()=>{const now=el('search').value.trim();if(now&&!previousSearch){returnFilter=filter;setFilter('all')}else if(!now&&previousSearch)setFilter(returnFilter);else{showCount=160;render()}previousSearch=now});
+    el('moreBtn').addEventListener('click',()=>{showCount+=160;render()});
+    function startDemo(){if(writeBlocked){notify('Depolama doğrulanmadan örnek alana geçilemiyor.');return}if(state.demo)return;state={...emptyState(),tasks:sampleTasks(),snippets:sampleSnippets(),demo:true};el('search').value='';previousSearch='';el('toolsDialog').close();setFilter('open');notify('Örnek alan açıldı. Gerçek veri ve metinler değişmedi.')}
+    function exitDemo(){if(!state.demo)return;el('search').value='';previousSearch='';lastCase=null;load();readTariffSettings();renderTariffSettings();setFilter('open');notify('Gerçek çalışma alanına döndün.')}
+    el('startDemoBtn').addEventListener('click',startDemo);
+    el('exitDemoBtn').addEventListener('click',exitDemo);
+    el('taskList').addEventListener('click',e=>{if(e.target.id==='loadDemoBtn'){startDemo();return}
+      const button=e.target.closest('[data-action]');if(!button)return;const row=button.closest('[data-id]');if(!row)return;const t=state.tasks.find(t=>t.id===row.dataset.id);if(!t)return;if(button.dataset.action==='edit')openEdit(t);if(button.dataset.action==='date')showInlineDate(row,t);if(button.dataset.action==='postpone')postponeTask(t,Number(button.dataset.days))});
+    function showInlineDate(row,t){const date= row.querySelector('.date-quick');if(!date||!date.isConnected)return;date.hidden=true;const input=document.createElement('input');input.type='date';input.className='custom-date inline-date';input.value=t.due;input.setAttribute('aria-label',`${formatCase(t)} kişisel kontrol tarihi`);date.parentNode.insertBefore(input,date);let committed=false,closed=false;const close=()=>{if(closed)return;closed=true;if(input.isConnected)input.remove();date.hidden=false};input.addEventListener('change',()=>{if(input.value&&!isISO(input.value)){notify('Geçersiz kontrol tarihi.');close();return}committed=true;const newValue=input.value;if(newValue!==t.due)mutate(()=>{t.due=newValue},'Kişisel kontrol tarihi güncellendi.');else close();const again=qa('.task-row').find(r=>r.dataset.id===t.id)?.querySelector('.date-quick');again?.focus()});input.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();date.focus()}else if(e.key==='Enter'){e.preventDefault();input.dispatchEvent(new Event('change',{bubbles:true}))}});input.addEventListener('blur',()=>{if(!committed)close()});input.focus();try{input.showPicker?.()}catch(_){}}
+    el('taskList').addEventListener('change',e=>{if(!e.target.matches('[data-action="toggle"]'))return;const row=e.target.closest('[data-id]');const t=state.tasks.find(t=>t.id===row?.dataset.id);if(!t)return;const was=t.done;const target=e.target.checked;const nextId=(row.nextElementSibling||row.previousElementSibling)?.dataset.id;const changed=mutate(()=>{t.done=target},target?'İş tamamlandı.':'İş yeniden beklemeye alındı.');if(!changed){e.target.checked=was;return}const next=qa('.task-row').find(r=>r.dataset.id===nextId)||el('taskList').querySelector('.task-row');(next?.querySelector('.complete')||el('search')).focus();if(!writeBlocked){notify(target?'İş tamamlandı.':'İş yeniden beklemeye alındı.',()=>mutate(()=>{t.done=was},'İş geri alındı.'))}});
+    function setDue(v){dueMode=v;qa('#duePills .pill').forEach(b=>{const on=b.dataset.due===v;b.classList.toggle('active',on);b.setAttribute('aria-pressed',String(on))});el('customDate').hidden=v!=='custom';if(v==='custom'&&!el('customDate').value)el('customDate').value=today()}
+    qa('#duePills .pill').forEach(b=>b.addEventListener('click',()=>{setDue(b.dataset.due);if(dueMode==='custom')el('customDate').focus()}));
+    const applyCombined=v=>{const p=parseCombined(v);if(p&&p.year&&p.no){el('caseYear').value=p.year;el('caseNo').value=p.no;el('taskText').focus();return true}return false};
+    qa('[data-task-text]').forEach(b=>b.addEventListener('click',()=>{el('taskText').value=b.dataset.taskText;el('taskText').focus();el('taskText').select()}));
+    ['caseYear','caseNo'].forEach(f=>{el(f).addEventListener('focus',e=>e.target.select());el(f).addEventListener('paste',e=>{const s=e.clipboardData?.getData('text');if(s&&applyCombined(s))e.preventDefault()})});
+    el('caseYear').addEventListener('input',e=>applyCombined(e.target.value));
+    el('caseYear').addEventListener('keydown',e=>{if(e.key==='/'){e.preventDefault();el('caseNo').focus()}});el('caseNo').addEventListener('keydown',e=>{if(e.key==='/'){e.preventDefault();el('taskText').focus()}});
+    const hmk150Note=(date,info=hmk150SonGun(date))=>`HMK 150 · işlemden kaldırılma tarihi ${date} · 3 takvim ayı${info.reason==='adli'?' + adli tatil/HMK 104':info.reason==='resmi'?' + resmî tatil kaydırması':''}${info.reason==='hafta-sonu'?' · hafta sonu kontrolü':''}${info.reason==='yarim-gun'?' · yarım gün kontrolü':''}; dosyadan doğrula`;
+    let hmk150Prepared=null;
+    function hmk150PreviewText(start,prefix='Hesaplanan son gün'){
+      const info=hmk150SonGun(start),detail=hmk150ReasonText[info.reason]||'';
+      return `${prefix}: ${prettyDate(info.due)}${detail?` · ${detail}`:''}`;
+    }
+    function updateHmk150Capture(){const active=el('caseType').value==='HMK 150',start=el('hmk150Start').value;el('hmk150Capture').hidden=!active;if(!active){el('hmk150Start').value='';hmk150Prepared=null}else if(hmk150Prepared?.start!==start)hmk150Prepared=null;el('hmk150AddMonths').disabled=!isISO(active?start:'');el('hmk150Preview').textContent=active&&isISO(start)?hmk150PreviewText(start):'Tarihi seç.'}
+    el('caseType').addEventListener('change',updateHmk150Capture);
+    el('hmk150Start').addEventListener('input',updateHmk150Capture);
+    el('hmk150AddMonths').addEventListener('click',()=>{const start=el('hmk150Start').value;if(!isISO(start))return;hmk150Prepared={start,due:hmk150SonGun(start).due};el('hmk150Preview').textContent=hmk150PreviewText(start,'Son gün eklendi')});
+    el('quickForm').addEventListener('submit',e=>{e.preventDefault();let year=normalizeYear(el('caseYear').value),no=normalizeNum(el('caseNo').value);if(!year||!no){notify('Dosya yılını kontrol et. Belirsiz eski yılları dört haneli yaz (örn. 1935/412).');return}const text=el('taskText').value.trim();if(!text){el('taskText').focus();return}let due='';if(dueMode==='custom'){due=el('customDate').value;if(!isISO(due)){notify('Geçerli kontrol tarihi seç.');return}}else if(dueMode!=='0')due=dayPlus(today(),Number(dueMode));const type=el('caseType').value,start=type==='HMK 150'?el('hmk150Start').value:'',startInfo=start?hmk150SonGun(start):null,legalDue=startInfo?.due||'';if(type==='HMK 150'&&start&&!legalDue){notify('İşlemden kaldırılma tarihini kontrol et.');return}if(type==='HMK 150'&&!start){notify('HMK 150 için işlemden kaldırılma tarihini gir.');el('hmk150Start').focus();return}const duplicate=state.tasks.some(t=>!t.done&&t.year===year&&t.no===no&&t.type===type&&normalize(t.text)===normalize(text));if(duplicate&&!confirm('Bu dosyada aynı açıklamalı bekleyen iş var. Yine de eklensin mi?'))return;const entry={id:id(),year,no,type,text,due,legalDue,legalNote:startInfo?hmk150Note(start,startInfo):'',done:false,created:Date.now()};const changed=mutate(()=>state.tasks.push(entry),`${year}/${no} kaydedildi.`);if(!changed)return;lastCase={year,no,type};const b=el('repeatCase');b.hidden=false;b.textContent=`Aynı dosyaya yeni iş ekle: ${year}/${no}`;el('caseNo').value='';el('taskText').value='';if(el('search').value){el('search').value='';previousSearch=''}setFilter('open');el('caseNo').focus()});
+    el('repeatCase').addEventListener('click',()=>{if(!lastCase)return;el('caseYear').value=lastCase.year;el('caseNo').value=lastCase.no;el('caseType').value=lastCase.type;el('taskText').focus();el('taskText').select()});
+    document.addEventListener('keydown',e=>{const active=document.activeElement,typing=active&&(/INPUT|TEXTAREA|SELECT/.test(active.tagName)||active.isContentEditable),dialog=qa('dialog').some(d=>d.open);if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!dialog){e.preventDefault();el('search').focus();el('search').select()}else if(e.altKey&&e.key.toLowerCase()==='n'&&!dialog){e.preventDefault();el('caseNo').focus();el('caseNo').select()}else if(e.key==='/'&&!typing&&!dialog){e.preventDefault();el('search').focus()}});
+    const openDialog=id=>{const d=el(id);if(!d.open)d.showModal()};qa('.close-modal').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));qa('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
+    el('snippetsBtn').addEventListener('click',()=>{renderSnippets();openDialog('snippetsDialog');el('snippetSearch').focus()});el('toolsBtn').addEventListener('click',()=>{el('calcStart').value=today();calculateDate();openDialog('toolsDialog')});el('reportBtn').addEventListener('click',()=>{renderReport();openDialog('reportDialog')});
+    function updateHmk150EditControls(){const active=el('editType').value==='HMK 150';el('editHmk150Fields').hidden=!active;if(!active){el('editHmk150Start').value='';if(/^HMK 150 · (?:başlangıç|işlemden kaldırılma tarihi) /.test(el('editLegalNote').value))el('editLegalNote').value=''}}
+    el('editType').addEventListener('change',updateHmk150EditControls);
+    function updateHmk150Edit(){const start=el('editHmk150Start').value;if(!isISO(start)){notify('Geçerli işlemden kaldırılma tarihi seç.');return}const info=hmk150SonGun(start);el('editLegalDate').value=info.due;el('editLegalNote').value=hmk150Note(start,info)}
+    el('editHmk150Start').addEventListener('input',()=>{const start=el('editHmk150Start').value;if(isISO(start)){const info=hmk150SonGun(start);el('editLegalDate').value=info.due;el('editLegalNote').value=hmk150Note(start,info)}});
+    el('editHmk150AddMonths').addEventListener('click',updateHmk150Edit);
+    function openEdit(t){el('editId').value=t.id;el('editYear').value=t.year;el('editNo').value=t.no;el('editType').value=t.type;updateHmk150EditControls();el('editText').value=t.text;el('editDate').value=t.due;el('editLegalDate').value=t.legalDue||'';el('editLegalNote').value=t.legalNote||'';el('editHmk150Start').value=(t.legalNote||'').match(/HMK 150 · (?:başlangıç|işlemden kaldırılma tarihi) (\d{4}-\d{2}-\d{2})/)?.[1]||'';openDialog('editDialog');el('editText').focus()}
+    el('editForm').addEventListener('submit',e=>{e.preventDefault();const t=state.tasks.find(x=>x.id===el('editId').value);if(!t)return;const year=normalizeYear(el('editYear').value),no=normalizeNum(el('editNo').value),text=el('editText').value.trim(),due=el('editDate').value,enteredLegalDue=el('editLegalDate').value,type=el('editType').value,start=el('editHmk150Start').value,enteredLegalNote=el('editLegalNote').value.trim();const startInfo=type==='HMK 150'&&start?hmk150SonGun(start):null,legalDue=startInfo?startInfo.due:enteredLegalDue,legalNote=startInfo?hmk150Note(start,startInfo):(/^HMK 150 · (?:başlangıç|işlemden kaldırılma tarihi) /.test(enteredLegalNote)?'':enteredLegalNote);if(!year||!no||!text||!(due===''||isISO(due))||!(legalDue===''||isISO(legalDue))||(type==='HMK 150'&&start&&!isISO(start))){notify('Dosya, açıklama veya tarih bilgisini kontrol et.');return}const changed=mutate(()=>{Object.assign(t,{year,no,text,due,legalDue,legalNote,type})},'İş güncellendi.');if(changed)el('editDialog').close()});
+    el('deleteBtn').addEventListener('click',()=>{const idx=state.tasks.findIndex(t=>t.id===el('editId').value);if(idx<0)return;const t=state.tasks[idx];const changed=mutate(()=>state.tasks.splice(idx,1),`${formatCase(t)} silindi.`);if(!changed)return;el('editDialog').close();if(!writeBlocked)notify(`${formatCase(t)} silindi.`,()=>mutate(()=>state.tasks.splice(Math.min(idx,state.tasks.length),0,t),'İş geri alındı.'))});
+    const templateSnippets=[
+      {id:'tedbir-kabul',group:'Ara karar',name:'Tedbir · Kabul',body:'İhtiyati tedbir talebinin KABULÜNE,',basis:'HMK 389-391'},
+      {id:'tedbir-teminat',group:'Ara karar',name:'Tedbir · Teminat',body:'İhtiyati tedbirin ... TL teminat karşılığında uygulanmasına,',basis:'HMK 392'},
+      {id:'tedbir-tapu',group:'Ara karar',name:'Tedbir · Tapu müzekkeresi',body:'İhtiyati tedbir kararının uygulanması için ilgili Tapu Müdürlüğüne müzekkere yazılmasına,',basis:'HMK 391-393'},
+      {id:'tedbir-ret',group:'Ara karar',name:'Tedbir · Ret',body:'İhtiyati tedbir talebinin REDDİNE,',basis:'HMK 391'},
+      {id:'bilirkisi-inceleme',group:'Ara karar',name:'Bilirkişi incelemesi',body:'Dosyanın ... hususunda rapor düzenlenmek üzere bilirkişiye tevdiine,',basis:'HMK 266 vd.'},
+      {id:'bilirkisi-teblig',group:'Ara karar',name:'Bilirkişi raporunun tebliği',body:'Bilirkişi raporunun taraflara tebliğine,',basis:'HMK 281'},
+      {id:'kesif',group:'Ara karar',name:'Keşif',body:'... tarihinde, saat ... itibarıyla mahallinde keşif icrasına,',basis:'HMK 288 vd.'},
+      {id:'gider-avansi',group:'Ara karar',name:'Gider avansı · Ara karar',body:'Dosyada ... işlemleri için gerekli gider avansının ... TL eksik olduğu anlaşılmakla, eksik gider avansının davacı tarafından HMK 120/2 uyarınca iki haftalık kesin süre içinde mahkeme veznesine yatırılmasına,',basis:'HMK 120/2'},
+      {id:'gider-muhtira',group:'Muhtıra',name:'Gider avansı · Muhtıra',body:'Mahkememiz dosyasında ... işlemleri için ... TL gider avansı eksik bulunmaktadır. Bu tutarın HMK 120/2 uyarınca işbu muhtıranın tebliğinden itibaren iki haftalık kesin süre içerisinde mahkeme veznesine yatırılması gerekmektedir.',basis:'HMK 120/2'},
+      {id:'gider-ihtar',group:'Muhtıra',name:'Gider avansı · Dava şartı ihtarı',body:'Eksik gider avansının verilen kesin süre içinde tamamlanmaması halinde HMK 114/1-g ve 115. maddeleri çerçevesinde dava şartı yokluğu yönünden değerlendirme yapılacağı ihtar olunur.',basis:'HMK 114-115, 120/2'},
+      {id:'delil-avansi',group:'Ara karar',name:'Delil avansı · Ara karar',body:'... delilinin ikamesi için gerekli ... TL delil avansının, bu delile dayanan ... tarafça ... günlük kesin süre içinde mahkeme veznesine yatırılmasına,',basis:'HMK 324'},
+      {id:'delil-muhtira',group:'Muhtıra',name:'Delil avansı · Muhtıra',body:'Talep ettiğiniz ... delilinin ikamesi için mahkemece belirlenen ... TL delil avansını, verilen ... günlük kesin süre içerisinde mahkeme veznesine yatırmanız gerekmektedir.',basis:'HMK 324'},
+      {id:'delil-ihtar',group:'Muhtıra',name:'Delil avansı · İhtar',body:'Delil avansının verilen kesin süre içinde yatırılmaması ve diğer tarafça da karşılanmaması halinde HMK 324/2 uyarınca ilgili delilin ikamesinden vazgeçilmiş sayılacağınız ihtar olunur.',basis:'HMK 324/2-3'},
+      {id:'eksik-harc',group:'Ara karar',name:'Eksik peşin harç · Değer farkı',body:'Yargılama sırasında tespit edilen dava değeri üzerinden ... TL peşin karar ve ilam harcının eksik olduğu anlaşılmakla, eksik harcın takip eden celseye kadar tamamlanmasına,',basis:'492 sayılı Harçlar Kanunu m.30'},
+      {id:'harc-muhtira',group:'Muhtıra',name:'Eksik peşin harç · Muhtıra',body:'Yargılama sırasında tespit edilen dava değeri nedeniyle ... TL peşin karar ve ilam harcı eksik bulunmaktadır. Eksik harcın takip eden celseye kadar tamamlanması gerekmektedir.',basis:'492 sayılı Harçlar Kanunu m.30'},
+      {id:'harc-ihtar',group:'Muhtıra',name:'Eksik peşin harç · İhtar',body:'Eksik peşin karar ve ilam harcı tamamlanmadıkça 492 sayılı Harçlar Kanunu\'nun 30 ve 32. maddeleri gereğince yargılamaya devam edilemeyeceği ihtar olunur.',basis:'492 sayılı Harçlar Kanunu m.30-32'},
+      {id:'muz-bilgi',group:'Müzekkere',name:'Bilgi ve belge isteme',body:'... kurumundan ... hususunda bilgi ve belge istenilmesine,',basis:''},
+      {id:'muz-tekit',group:'Müzekkere',name:'Tekit',body:'... tarihli müzekkeremize cevap verilmediği anlaşıldığından ilgili kuruma tekiden müzekkere yazılmasına,',basis:''},
+      {id:'tebligat',group:'Müzekkere',name:'Tebligat çıkarılması',body:'... evrakının ilgilisine tebliğe çıkarılmasına,',basis:'7201 sayılı Tebligat Kanunu'}
+    ];
+    let snippetFilter='Tümü';
+    function visibleSnippets(){return [...templateSnippets,...state.snippets.map(s=>({...s,group:'Benim',basis:''}))]}
+    function renderSnippets(){
+      const groups=['Tümü','★ Favoriler','Ara karar','Muhtıra','Müzekkere','Benim'];
+      const filters=el('snippetFilters');filters.replaceChildren(...groups.map(group=>{const b=document.createElement('button');b.type='button';b.className='secondary-btn';b.textContent=group;b.setAttribute('aria-pressed',String(snippetFilter===group));b.addEventListener('click',()=>{snippetFilter=group;renderSnippets()});return b}));
+      const search=normalize(el('snippetSearch').value);
+      const v=visibleSnippets().filter(s=>(snippetFilter==='Tümü'||(snippetFilter==='★ Favoriler'?state.favorites.includes(s.id):s.group===snippetFilter))&&normalize(s.name+' '+s.body+' '+s.basis).includes(search)).sort((a,b)=>Number(state.favorites.includes(b.id))-Number(state.favorites.includes(a.id)));
+      el('snippetList').innerHTML=v.length?v.map(s=>`<div class="snippet-row" data-snippet="${esc(s.id)}"><div class="snippet-content"><div class="snippet-name">${esc(s.name)} <span class="muted-label">${esc(s.group)}</span></div><div class="snippet-text">${esc(s.body)}</div>${s.basis?`<div class="muted-label">İlgili mevzuat: ${esc(s.basis)}</div>`:''}</div><div class="snippet-buttons"><button type="button" class="secondary-btn" data-sn-act="favorite" aria-label="${state.favorites.includes(s.id)?'Favoriden çıkar':'Favoriye ekle'}">${state.favorites.includes(s.id)?'★':'☆'}</button><button type="button" class="secondary-btn" data-sn-act="copy">Kopyala</button>${s.group==='Benim'?'<button type="button" class="secondary-btn" data-sn-act="edit">Düzenle</button><button type="button" class="secondary-btn danger" data-sn-act="delete">Sil</button>':''}</div></div>`).join(''):`<div class="empty">Metin bulunamadı. Yeni metin ekleyebilirsin.</div>`
+    }
+    el('snippetSearch').addEventListener('input',renderSnippets);
+    async function copy(text){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return true}}catch(_){}const a=document.createElement('textarea');a.value=text;a.style.position='fixed';a.style.left='-9999px';document.body.appendChild(a);a.focus();a.select();let ok=false;try{ok=document.execCommand('copy')}catch(_){}a.remove();return ok}
+    el('snippetList').addEventListener('click',async e=>{const b=e.target.closest('[data-sn-act]');if(!b)return;const snippet=visibleSnippets().find(x=>x.id===b.closest('[data-snippet]')?.dataset.snippet);if(!snippet)return;if(b.dataset.snAct==='favorite'){if(!state.demo)mutate(()=>{state.favorites=state.favorites.includes(snippet.id)?state.favorites.filter(x=>x!==snippet.id):[...state.favorites,snippet.id]},'Favoriler güncellendi.');else state.favorites=state.favorites.includes(snippet.id)?state.favorites.filter(x=>x!==snippet.id):[...state.favorites,snippet.id];renderSnippets();return}if(b.dataset.snAct==='copy'){notify(await copy(snippet.body)?'Metin kopyalandı.':'Pano erişimi yok. Metni seçip kopyala.')}else if(b.dataset.snAct==='edit'&&snippet.group==='Benim')openSnippetEditor(state.snippets.find(x=>x.id===snippet.id));else if(b.dataset.snAct==='delete'&&snippet.group==='Benim'){const index=state.snippets.findIndex(x=>x.id===snippet.id);const s=state.snippets[index];if(mutate(()=>state.snippets.splice(index,1),'Metin silindi.')){renderSnippets();if(!writeBlocked)notify('Metin silindi.',()=>{mutate(()=>state.snippets.splice(Math.min(index,state.snippets.length),0,s),'Metin geri alındı.');renderSnippets()})}}});
+    function openSnippetEditor(s=null){editingSnippetId=s?s.id:null;el('snippetName').value=s?s.name:'';el('snippetBody').value=s?s.body:'';el('snippetForm').hidden=false;el('addSnippetBtn').hidden=true;el('snippetName').focus()}
+    function hideSnippetEditor(){el('snippetForm').hidden=true;el('addSnippetBtn').hidden=false;editingSnippetId=null}
+    el('addSnippetBtn').addEventListener('click',()=>openSnippetEditor());el('snippetCancel').addEventListener('click',hideSnippetEditor);
+    el('snippetForm').addEventListener('submit',e=>{e.preventDefault();const name=el('snippetName').value.trim(),body=el('snippetBody').value.trim();if(!name||!body)return;const success=mutate(()=>{if(editingSnippetId){const s=state.snippets.find(x=>x.id===editingSnippetId);if(s)Object.assign(s,{name,body})}else state.snippets.unshift({id:id(),name,body})},'Metin kaydedildi.');if(success){hideSnippetEditor();el('snippetSearch').value='';renderSnippets()}});
+    function calculateDate(){const s=el('calcStart').value,n=Number(el('calcDays').value);el('calcResult').textContent=isISO(s)&&Number.isInteger(n)&&n>=0&&n<=3650?`${prettyDate(s)} + ${n} takvim günü = ${prettyDate(dayPlus(s,n))}`:'Geçerli tarih ve gün sayısı gir.'}
+    ['calcStart','calcDays'].forEach(v=>el(v).addEventListener('input',calculateDate));
+    function reportTasks(){return [...state.tasks].filter(t=>el('reportScope').value==='all'||!t.done).sort((a,b)=>Number(a.done)-Number(b.done)||nearestDate(a).localeCompare(nearestDate(b)))}
+    const reportStatus=t=>t.done?'Tamamlandı':t.legalDue&&dayDiff(t.legalDue)<0?'Hukuki tarih geçti':t.legalDue&&dayDiff(t.legalDue)===0?'Hukuki son gün bugün':t.due&&dayDiff(t.due)<0?'Kontrol gecikti':t.due&&dayDiff(t.due)===0?'Bugün':'Bekliyor';
+    function reportHTML(tasks){return `<table><thead><tr><th>Dosya</th><th>Yapılacak iş</th><th>Tarih / dayanak</th><th>Durum</th></tr></thead><tbody>${tasks.map(t=>`<tr><td><strong>${esc(formatCase(t))}</strong><div class="report-footnote">${esc(t.type)}</div></td><td>${esc(t.text)}</td><td>Kontrol: ${esc(prettyDate(t.due))}${t.legalDue?`<span class="report-legal">Hukuki: ${esc(prettyDate(t.legalDue))} (dosyadan doğrula)</span>`:''}${t.legalNote?`<div class="report-footnote">${esc(t.legalNote)}</div>`:''}</td><td>${esc(reportStatus(t))}</td></tr>`).join('')}</tbody></table>`}
+    function renderReport(){const tasks=reportTasks();el('reportPreview').innerHTML=tasks.length?reportHTML(tasks):'<p style="padding:14px">İş yok.</p>';const receiver=el('reportReceiver').value.trim(),note=el('reportNote').value.trim();el('printSheet').innerHTML=`<h1>Katip Takip — İş Devir Listesi${state.demo?' (ÖRNEK)':''}</h1><p class="printmeta">Düzenleme: ${esc(prettyDate(today()))} · Bekleyen / seçilen iş: ${tasks.length}${receiver?' · Devralan: '+esc(receiver):''}${note?' · Not: '+esc(note):''}</p>${reportHTML(tasks)}<p class="printmeta" style="margin-top:5mm">Hukuki son günler hesaplanmış veya girilmiş olabilir; dosyadan doğrulanmalıdır.</p><div class="printsign"><span>Devreden: __________________</span><span>Devralan: ${esc(receiver||'__________________')}</span></div>`;el('printBtn').disabled=!tasks.length}
+    ['reportScope','reportReceiver','reportNote'].forEach(x=>el(x).addEventListener('input',renderReport));el('printBtn').addEventListener('click',()=>{renderReport();window.print()});
+    function downloadText(name,contents,mime='text/plain;charset=utf-8'){
+      const url=URL.createObjectURL(new Blob([contents],{type:mime})),a=document.createElement('a');
+      a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
+    }
+    function renderLastBackup(){
+      const node=el('lastBackupMeta'),stamp=state.lastBackupAttemptAt;
+      if(!stamp||!Number.isFinite(Date.parse(stamp))){node.textContent='';return}
+      const days=Math.max(0,Math.floor((Date.now()-Date.parse(stamp))/86400000));
+      node.textContent=` · Son yedek ${days===0?'bugün':days===1?'dün':`${days} gün önce`}`;
+    }
+    function backup(){
+      if(state.demo){notify('Örnek alanın yedeği alınmaz. Önce gerçek işlerine dön.');return}
+      if(rawRecovery!==null){notify('Bozuk depolama verisi varken normal JSON yedeği alınamaz. "Ham veriyi indir" seçeneğini kullan.');return}
+      state.lastBackupAttemptAt=new Date().toISOString();
+      const saved=safeWrite();
+      downloadText(`katip-takip-v8-yedek-${today()}.json`,JSON.stringify({...state,exportedAt:new Date().toISOString()},null,2),'application/json;charset=utf-8');
+      renderLastBackup();
+      notify(!saved?'JSON indirmesi başlatıldı; son yedek zamanı bu tarayıcıda kaydedilemedi. Dosyayı şifresiz olduğundan güvenli sakla.':'JSON yedeği indiriliyor. Dosyayı şifresiz olduğundan güvenli sakla.');
+    }
+    el('backupBtn').addEventListener('click',backup);el('backupFooter').addEventListener('click',backup);
+    el('rawBackupBtn').addEventListener('click',()=>{
+      if(rawRecovery===null){notify('Kurtarılacak ham veri yok.');return}
+      downloadText(`katip-takip-v8-ham-kurtarma-${today()}.txt`,rawRecovery);
+      notify('Ham kayıt metni indiriliyor. Bu dosyayı silme veya üzerine yazma; güvenli bir yerde sakla.');
+    });
+    const hashText=s=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(36)};
+    function yedekV9IsleriniV8(v,indexOffset=0){
+      if(!v||v.version!==9||!Array.isArray(v.tasks)||v.tasks.length>10000)throw Error('Geçersiz V9 yedeği');
+      const tasks=v.tasks.map((t,i)=>{
+        if(!t||typeof t!=='object'||typeof t.id!=='string'||!t.id||typeof t.year!=='string'||!/^\d{4}$/.test(t.year)||typeof t.no!=='string'||!/^\d{1,9}$/.test(t.no)||typeof t.type!=='string'||typeof t.text!=='string'||typeof t.done!=='boolean')throw Error(`Geçersiz V9 iş kaydı (${indexOffset+i+1})`);
+        const due=typeof t.due==='string'?t.due:'',legalDue=typeof t.legalDue==='string'?t.legalDue:'';
+        return coerceTask({id:t.id,year:t.year,no:t.no,type:t.type||'Esas',text:t.text,due:legalDue?'':due,legalDue,legalNote:typeof t.legalNote==='string'?t.legalNote:'',done:t.done,created:Number.isFinite(t.created)?t.created:0});
+      });
+      return tasks;
+    }
+    function parseBackup(v){
+      let legacy=false;
+      if(v&&v.surum===4){
+        if(!window.KatipMigrationV9)throw Error('Eski yedek göç betiği yüklenemedi');
+        const migrated=window.KatipMigrationV9.migrateToV9({backup:v}),converted=v9ToV8(migrated);
+        return{tasks:converted.tasks,snippets:converted.snippets,favorites:converted.favorites,lastBackupAttemptAt:converted.lastBackupAttemptAt,legacy:true,quarantine:migrated.meta?.karantina||[],unmappedV9Data:!!(migrated.settings||(migrated.meta?.arsiv&&Object.keys(migrated.meta.arsiv).length)),possibleDemo:false};
+      }
+      if(v&&v.version===9){
+        if(!Array.isArray(v.tasks))throw Error('Geçersiz V9 yedeği');
+        if(v.tasks.length>10000)throw Error('Geçersiz V9 yedeği');
+        if(Array.isArray(v.snippets)&&v.snippets.length>1500)throw Error('Çok fazla hızlı metin');
+        const quarantine=Array.isArray(v.meta?.karantina)?v.meta.karantina.slice(0,20000):[];
+        let quarantineTruncated=Math.max(0,(Array.isArray(v.meta?.karantina)?v.meta.karantina.length:0)-quarantine.length);
+        const quarantineRow=(sourceKey,index,raw,reason)=>{if(quarantine.length<20000)quarantine.push({sourceKey,index,raw,reason});else quarantineTruncated++};
+        const tasks=[],taskIds=new Set();
+        v.tasks.forEach((raw,index)=>{
+          let task;
+          try{task=yedekV9IsleriniV8({version:9,tasks:[raw]},index)[0]}catch(err){
+            if(String(err.message).startsWith('Geçersiz V9 iş kaydı'))throw err;
+            quarantineRow('v9.tasks',index,raw,String(err.message));return;
+          }
+          if(taskIds.has(task.id)){quarantineRow('v9.tasks',index,raw,'Yinelenen iş kimliği');return}
+          taskIds.add(task.id);tasks.push(task);
+        });
+        const snippets=[],snippetIds=new Set();
+        (Array.isArray(v.snippets)?v.snippets:[]).forEach((raw,index)=>{
+          let snippet;try{snippet=coerceSnippet(raw)}catch(err){quarantineRow('v9.snippets',index,raw,String(err.message));return}
+          if(snippetIds.has(snippet.id))throw Error('Yedekte yinelenen kayıt kimliği var');
+          snippetIds.add(snippet.id);snippets.push(snippet);
+        });
+        if(new Set(snippets.map(s=>s.id)).size!==snippets.length)throw Error('Yedekte yinelenen kayıt kimliği var');
+        const favorites=Array.isArray(v.favorites)?[...new Set(v.favorites.filter(x=>typeof x==='string'))]:[];
+        const hasUnmapped=!!(v.settings||(v.meta?.arsiv&&Object.keys(v.meta.arsiv).length)||v.tasks.some(t=>t&&Object.prototype.hasOwnProperty.call(t,'doneAt')));
+        return{tasks,snippets,favorites,lastBackupAttemptAt:v.meta?.lastBackupAttemptAt||null,legacy:true,quarantine,quarantineTruncated,unmappedV9Data:hasUnmapped,possibleDemo:false};
+      }
+      if(Array.isArray(v)){
+        legacy=true;
+        if(v.length>10000)throw Error('Çok fazla kayıt');
+        const tasks=v.map((x,i)=>{
+          if(!x||typeof x.dosyaNo!=='string'||typeof x.aciklama!=='string')throw Error('Eski kayıt bozuk');
+          const m=x.dosyaNo.trim().match(/^(\d{4}|\d{2})\s*\/\s*(\d{1,9})\s*(.*)$/);
+          if(!m)throw Error('Eski dosya numarası çözümlenemedi');
+          const year=normalizeYear(m[1]);
+          if(!year)throw Error('Eski yedekte belirsiz yıl: '+m[1]+' (dört haneli yıl gerekli)');
+          const d=typeof x.bitisTarihi==='string'?x.bitisTarihi.slice(0,10):'';
+          const stableId='legacy-'+i+'-'+hashText(JSON.stringify(x));
+          return coerceTask({id:stableId,year,no:normalizeNum(m[2]),type:x.isIK?'HMK 150':(m[3].trim()||'Esas'),text:x.aciklama,due:isISO(d)?d:'',legalDue:'',legalNote:'Eski uygulamadan aktarıldı; kontrol tarihi yeniden doğrulanmalı',done:false,created:0});
+        });
+        return{tasks,snippets:[],favorites:[],legacy};
+      }
+      if(!v||![4,5,6,7,8].includes(v.version)||!Array.isArray(v.tasks)||!Array.isArray(v.snippets)||v.tasks.length>10000||v.snippets.length>1500)throw Error('Geçersiz yedek');
+      const tasks=v.tasks.map(coerceTask),snippets=v.snippets.map(coerceSnippet);
+      if(new Set(tasks.map(t=>t.id)).size!==tasks.length||new Set(snippets.map(s=>s.id)).size!==snippets.length)throw Error('Yedekte yinelenen kayıt kimliği var');
+      const favorites=Array.isArray(v.favorites)?[...new Set(v.favorites.filter(x=>typeof x==='string'))]:[];
+      return{tasks,snippets,favorites,lastBackupAttemptAt:typeof v.lastBackupAttemptAt==='string'?v.lastBackupAttemptAt:null,legacy,quarantine:[],possibleDemo:!!v.demo};
+    }
+    const taskIdentity=t=>JSON.stringify([t.year,t.no,t.type,t.text.trim(),t.due,t.legalDue,t.legalNote,t.done,t.created]);
+    const snippetIdentity=s=>JSON.stringify([s.name.trim(),s.body]);
+    function mergePreview(imp){
+      const byId=new Map(state.tasks.map(t=>[t.id,t])),signatures=new Set(state.tasks.map(taskIdentity));
+      const bySnipId=new Map(state.snippets.map(s=>[s.id,s])),snipSigs=new Set(state.snippets.map(snippetIdentity));
+      const tasks=[],snippets=[],conflicts=[];let duplicates=0;
+      for(const t of imp.tasks){
+        const sig=taskIdentity(t);
+        if(byId.has(t.id)){
+          if(taskIdentity(byId.get(t.id))!==sig)conflicts.push({kind:'task',existing:byId.get(t.id),incoming:t});else duplicates++;
+          continue;
+        }
+        if(signatures.has(sig)){duplicates++;continue}
+        byId.set(t.id,t);signatures.add(sig);tasks.push(t);
+      }
+      for(const s of imp.snippets){
+        const sig=snippetIdentity(s);
+        if(bySnipId.has(s.id)){
+          if(snippetIdentity(bySnipId.get(s.id))!==sig)conflicts.push({kind:'snippet',existing:bySnipId.get(s.id),incoming:s});else duplicates++;
+          continue;
+        }
+        if(snipSigs.has(sig)){duplicates++;continue}
+        bySnipId.set(s.id,s);snipSigs.add(sig);snippets.push(s);
+      }
+      const favorites=[...new Set([...state.favorites,...(imp.favorites||[])])];
+      return{tasks,snippets,favorites,duplicates,conflicts};
+    }
+    function conflictDescription(entry){const x=entry.kind==='task'?entry.existing:entry.existing;return entry.kind==='task'?([formatCase(x)+' · '+x.type,x.text,'Kişisel kontrol: '+prettyDate(x.due),'Hukuki: '+prettyDate(x.legalDue),x.legalNote?'Not: '+x.legalNote:''].filter(Boolean).join('\n')):(x.name+'\n'+x.body)}
+    function conflictIncoming(entry){return conflictDescription({...entry,existing:entry.incoming})}
+    function renderImportPreview(){
+      if(!pendingImport)return;
+      const {imp,mode,preview}=pendingImport;
+      const total=imp.tasks.length+imp.snippets.length;
+      const c=preview?.conflicts||[];
+      el('importSummary').textContent=mode==='replace'?`DİKKAT: Mevcut ${state.tasks.length} iş ve ${state.snippets.length} metin, yedekteki ${imp.tasks.length} iş ve ${imp.snippets.length} metinle tamamen değiştirilecek.`:`${preview.tasks.length} yeni iş, ${preview.snippets.length} yeni metin · ${preview.duplicates} mükerrer · ${c.length} farklı içerikli kimlik çakışması (${total} yedek girdisi).`;
+      el('importRisk').textContent=(imp.possibleDemo?'UYARI: Bu yedek V7 örnek verilerini de içeriyor olabilir. Gerçek kayıtla karışmadığını kontrol et. ':'')+(imp.unmappedV9Data?'UYARI: Bu yedekteki bazı V9 ayar/arşiv alanları V8 uygulama görünümüne taşınmıyor. ':'')+(imp.quarantineTruncated?`UYARI: ${imp.quarantineTruncated} karantina kaydı 20.000 kayıt sınırı nedeniyle bu aktarımda gösterilmiyor veya indirilemiyor. `:'')+(mode==='replace'?'Mevcut kayıtlar silinir. Önce ayrı bir JSON yedeği indir; onay için aşağıya DEĞİŞTİR yaz.':'Çakışmalarda varsayılan: mevcut kaydı koru. İstersen yedekteki farklı içeriği ayrı kayıt olarak ekle.');
+      const projectedTasks=mode==='replace'?imp.tasks:[...state.tasks,...(preview?.tasks||[])];
+      el('importCounts').textContent=`Yazım sonrası: ${projectedTasks.length} iş · ${projectedTasks.filter(t=>!t.done).length} açık · ${projectedTasks.filter(t=>t.done).length} tamamlanan · ${projectedTasks.filter(t=>t.legalDue).length} hukuki son gün · ${imp.quarantine?.length||0} karantina · ${c.length} çakışma`;
+      const quarantine=imp.quarantine||[];
+      el('importQuarantine').textContent=quarantine.slice(0,100).map(x=>{const item=x&&typeof x==='object'?x:{};return`${String(item.sourceKey||'Kayıt').slice(0,120)}${item.reason?': '+String(item.reason).slice(0,240):''}`}).join('\n')+(quarantine.length>100?`\n${quarantine.length-100} kayıt daha; indirilebilir.`:'');
+      el('downloadQuarantineBtn').disabled=!quarantine.length;
+      el('undoImportBtn').disabled=!hasImportUndo();
+      if(mode==='replace'){
+        el('importConflicts').innerHTML='<button type="button" class="secondary-btn" id="downloadBeforeReplace">Değiştirmeden önce yedeği indir</button><label class="field-label" for="replaceConfirm">Yedeği indirdikten sonra onay: DEĞİŞTİR</label><input id="replaceConfirm" class="text-input" placeholder="DEĞİŞTİR" autocomplete="off">';
+        el('importApplyBtn').disabled=!replaceBackupReady;
+        el('downloadBeforeReplace').addEventListener('click',()=>{backup();replaceBackupReady=true;el('importApplyBtn').disabled=false;notify('İndirme başlatıldı. İndirilen dosyanın bulunduğunu doğrula.');});
+      }else{
+        el('importApplyBtn').disabled=false;
+        el('importConflicts').innerHTML=c.slice(0,60).map((x,i)=>`<div class="conflict-card" data-conflict="${i}"><strong>${x.kind==='task'?'İş kaydı':'Hızlı metin'} · Kimlik çakışması ${i+1}</strong><div class="conflict-pair"><div><b>Bu tarayıcıdaki</b>\n${esc(conflictDescription(x))}</div><div><b>Yedekteki</b>\n${esc(conflictIncoming(x))}</div></div><label class="field-label" for="conflict-${i}">Bu çakışmada yapılacak</label><select class="micro-select" id="conflict-${i}" data-conflict-choice="${i}"><option value="skip">Mevcut kaydı koru (atla)</option><option value="copy">Yedekteki içeriği ayrı kayıt olarak ekle</option></select></div>`).join('')+(c.length>60?`<div class="soft-notice">İlk 60 çakışma gösteriliyor. Kalan ${c.length-60} çakışma güvenlik için atlanacak; bu yedeği küçük parçalara ayırıp ayrı ayrı incele.</div>`:'');
+      }
+      el('importApplyBtn').textContent=mode==='replace'?'Mevcut kayıtları değiştir':'Seçilen kayıtları aktar';
+    }
+    el('downloadQuarantineBtn').addEventListener('click',()=>{if(pendingImport)downloadText(`katip-takip-karantina-${today()}.json`,JSON.stringify(pendingImport.imp.quarantine||[],null,2),'application/json;charset=utf-8')});
+    el('undoImportBtn').addEventListener('click',()=>{
+      if(writeBlocked||state.demo)return;
+      let slot;try{slot=JSON.parse(localStorage.getItem(IMPORT_UNDO_KEY)||'null')}catch(_){slot=null}
+      if(!slot||(slot.before!==null&&typeof slot.before!=='string')||typeof slot.after!=='string'||localStorage.getItem(KEY)!==slot.after){notify('Son aktarım sonrası kayıt değişmiş; üzerine yazılmadı.');return}
+      if(!confirm('Son yedek aktarımından önceki ham V8 kaydı geri yüklensin mi?'))return;
+      if(localStorage.getItem(KEY)!==slot.after){notify('Onay sırasında başka sekmede kayıt değişmiş; üzerine yazılmadı.');return}
+      try{const previous=slot.before===null?emptyState():healthyState(JSON.parse(slot.before));if(slot.before===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,slot.before);if(localStorage.getItem(KEY)!==slot.before)throw Error('verify');state=previous;lastRaw=slot.before;try{localStorage.removeItem(IMPORT_UNDO_KEY)}catch(_){}render();notify('Son aktarım geri alındı.')}catch(_){notify('Geri alma doğrulanamadı; kayıt değiştirilmedi.')}
+    });
+    el('restoreBtn').addEventListener('click',()=>el('restoreFile').click());
+    el('restoreFile').addEventListener('change',async e=>{
+      replaceBackupReady=false;
+      if(state.demo){notify('Demo alanında içe aktarma kapalı. Gerçek işlerine dön.');return}
+      const f=e.target.files?.[0];e.target.value='';if(!f)return;
+      if(f.size>10000000){notify('Yedek 10 MB sınırını aşıyor.');return}
+      let imp;
+      try{imp=parseBackup(JSON.parse(await f.text()))}catch(err){notify('Yedek okunamadı: '+String(err.message).slice(0,110));return}
+      const mode=el('restoreMode').value,preview=mode==='merge'?mergePreview(imp):null;
+      if(mode==='merge'&&!preview.tasks.length&&!preview.snippets.length&&!preview.favorites.some(x=>!state.favorites.includes(x))&&!preview.conflicts.length&&!imp.quarantine?.length){notify('Yedekte yeni kayıt yok. Mevcut veriler değişmedi.');return}
+      pendingImport={imp,mode,preview};
+      renderImportPreview();el('toolsDialog').close();openDialog('importDialog');
+    });
+    el('importDialog').addEventListener('close',()=>{pendingImport=null});
+    el('importApplyBtn').addEventListener('click',()=>{
+      if(!pendingImport||writeBlocked||state.demo)return;
+      const {imp,mode,preview}=pendingImport;
+      if(mode==='replace'&&(!replaceBackupReady||el('replaceConfirm')?.value!=='DEĞİŞTİR')){notify('Önce yedek indirip ardından DEĞİŞTİR yaz.');el('replaceConfirm')?.focus();return}
+      const choices=mode==='merge'?qa('[data-conflict-choice]',el('importDialog')).filter(x=>x.value==='copy').map(x=>preview.conflicts[Number(x.dataset.conflictChoice)]):[];
+      if(mode==='merge'&&!preview.tasks.length&&!preview.snippets.length&&!preview.favorites.some(x=>!state.favorites.includes(x))&&!choices.length){notify('Yedekte aktarılacak yeni kayıt yok. Önceki geri alma noktası korundu.');return}
+      const before=lastRaw,oldUndo=localStorage.getItem(IMPORT_UNDO_KEY);
+      try{localStorage.setItem(IMPORT_UNDO_KEY,JSON.stringify({before,after:''}));if(!localStorage.getItem(IMPORT_UNDO_KEY))throw Error('slot write failed')}catch(_){notify('Geri alma slotuna yazılamadı; içe aktarma yapılmadı.');return}
+      const changed=mutate(()=>{
+        if(mode==='replace'){
+          state.tasks=imp.tasks.map(t=>({...t}));state.snippets=imp.snippets.map(s=>({...s}));state.favorites=[...(imp.favorites||[])];state.lastBackupAttemptAt=imp.lastBackupAttemptAt||null;state.demo=false;
+        }else{
+          state.tasks.push(...preview.tasks.map(t=>({...t})));
+          state.snippets.push(...preview.snippets.map(s=>({...s})));
+          state.favorites=[...preview.favorites];
+          if(imp.lastBackupAttemptAt)state.lastBackupAttemptAt=imp.lastBackupAttemptAt;
+          for(const x of choices){
+            const item={...x.incoming,id:id()};
+            if(x.kind==='task')state.tasks.push(item);else state.snippets.push(item);
+          }
+        }
+      },'Yedek içe aktarıldı.');
+      if(!changed){try{if(oldUndo===null)localStorage.removeItem(IMPORT_UNDO_KEY);else localStorage.setItem(IMPORT_UNDO_KEY,oldUndo)}catch(_){}return}
+      try{localStorage.setItem(IMPORT_UNDO_KEY,JSON.stringify({before,after:lastRaw}));if(!localStorage.getItem(IMPORT_UNDO_KEY))throw Error('slot verify')}catch(_){try{if(before===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,before);lastRaw=before;state=before===null?emptyState():healthyState(JSON.parse(before));render();if(oldUndo===null)localStorage.removeItem(IMPORT_UNDO_KEY);else localStorage.setItem(IMPORT_UNDO_KEY,oldUndo)}catch(__){storageAlert('Geri alma slotu doğrulanamadı; depolama durumu elle kontrol edilmeli.')}notify('Geri alma kaydedilemedi; aktarım geri çevrildi.');return}
+      if(changed){
+        el('importDialog').close();el('search').value='';previousSearch='';setFilter('open');renderSnippets();
+        if(imp.legacy)notify('Eski kayıtlar aktarıldı. Kontrol tarihlerini ve HMK 150 işlerini dosyadan yeniden doğrula.');
+      }
+    });
+    el('resetBtn').addEventListener('click',()=>{
+      if(state.demo)return;
+      if(!confirm(`V8 içindeki ${state.tasks.length} iş ve ${state.snippets.length} kişisel metin SİLİNECEK. Bu işlem geri alınamaz. Önce JSON yedeği al. Devam edilsin mi?`))return;
+      const before=lastRaw;
+      if(mutate(()=>{state.tasks=[];state.snippets=[];state.demo=false},'V8 çalışma alanı boşaltıldı.')){
+        try{localStorage.removeItem(IMPORT_UNDO_KEY);if(localStorage.getItem(IMPORT_UNDO_KEY)!==null)throw Error('undo slot verify')}
+        catch(_){
+          try{if(before===null)localStorage.removeItem(KEY);else localStorage.setItem(KEY,before);if(localStorage.getItem(KEY)!==before)throw Error('reset rollback verify');lastRaw=before;state=before===null?emptyState():healthyState(JSON.parse(before));render();notify('Geri alma slotu temizlenemedi; sıfırlama geri alındı.')}
+          catch(__){storageAlert('Geri alma slotu temizlenemedi ve sıfırlama geri alınamadı; depolama durumu elle kontrol edilmeli.')}
+          return;
+        }
+        el('search').value='';previousSearch='';setFilter('open');renderSnippets();
+      }
+    });
+    function applyTheme(v){document.documentElement.dataset.theme=v;try{localStorage.setItem('kt-v8-theme',v)}catch(_){}el('themeBtn').setAttribute('aria-label',v==='dark'?'Açık temaya geç':'Koyu temaya geç');el('themeBtn').title=v==='dark'?'Açık temaya geç':'Koyu temaya geç'}
+    el('themeBtn').addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark'));
+    renderTariffSettings();
+    el('tariffSave').addEventListener('click',()=>saveTariffSettings());
+    el('tariffReset').addEventListener('click',()=>saveTariffSettings(true));
+    ['kararDegeri','alinanPesinHarc'].forEach(id=>el(id).addEventListener('input',kararHarciHesapla));
+    ['vekaletMahkeme','vekaletKonu','vekaletDeger','vekaletRetDeger'].forEach(id=>el(id).addEventListener(id==='vekaletMahkeme'||id==='vekaletKonu'?'change':'input',vekaletHesapla));
+    ['davaTuru','davaDegeri','eskiDeger','yeniDeger','tarafSayisi'].forEach(id=>el(id).addEventListener(id==='davaTuru'?'change':'input',harcHesapla));
+    el('tariffTools').addEventListener('toggle',()=>{if(el('tariffTools').open){kararHarciHesapla();vekaletHesapla();harcHesapla()}});
+    window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue!==lastRaw){storageAlert('Bu veri alanı başka sekmede değiştirildi. Olası veri kaybını önlemek için düzenleme durduruldu. JSON yedeği al ve sayfayı yenile.')}});
+    try{migrateLegacyLocalData()}catch(err){storageAlert('Eski yerel veriler göç edemedi; özgün anahtarlar korunuyor. Geri alma yedeğini ve tarayıcı depolamasını kontrol et. '+String(err.message).slice(0,100))}
+    load();el('legacyLastDownload').textContent=state.lastBackupAttemptAt?` · Eski kayıttaki son yedekleme: ${new Date(state.lastBackupAttemptAt).toLocaleString('tr-TR')}`:'';el('caseYear').value=String(new Date().getFullYear());applyTheme(document.documentElement.dataset.theme||'light');render();setDue('0');
+  })();
+
+
+  </script>
+</body>
+</html>
