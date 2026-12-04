@@ -30,7 +30,7 @@ h1{font-size:clamp(30px,5vw,44px);line-height:1.08;letter-spacing:-.04em;margin:
 h2{font-size:24px;margin:32px 0 10px;letter-spacing:-.02em}h3{font-size:17px;margin:18px 0 6px}
 p,li{color:var(--muted)}.lead{font-size:18px;max-width:720px}
 .cta{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:11px 16px;border-radius:9px;text-decoration:none;font-weight:750;border:1px solid var(--accent);background:var(--accent);color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:11px 16px;border-radius:9px;text-decoration:none;font-weight:750;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;cursor:pointer}
 .btn.secondary{background:var(--card);color:var(--ink);border-color:var(--line)}
 .btn.small{min-height:40px;padding:8px 12px;font-size:14px}
 .btn:focus-visible,.back:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
@@ -48,6 +48,9 @@ p,li{color:var(--muted)}.lead{font-size:18px;max-width:720px}
 .kv div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
 .kv b{display:block;font-size:14px}.kv span{font-size:13px;color:var(--muted)}
 .erken{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:30px}
+.share{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:18px}
+.share textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;color:var(--ink);background:var(--bg);resize:vertical}
+.share .cta{margin:10px 0 0}
 footer{border-top:1px solid var(--line);margin-top:34px;padding-top:14px;font-size:13px;color:var(--muted)}
 @media(prefers-color-scheme:dark){.btn{color:#0f1a13}.badge.beta{background:#3d2e16;color:#f5c77e}}
 @media(max-width:560px){.wrap{padding:18px 14px 44px}h2{font-size:21px}.cta .btn{width:100%}}
@@ -127,9 +130,54 @@ footer{border-top:1px solid var(--line);margin-top:34px;padding-top:14px;font-si
   <p style="font-size:13px;margin-bottom:0">Gerçek dosya, müvekkil veya kişisel veri paylaşmayın. Kayıtlar herkese açık GitHub issue’larında görünür.</p>
 </section>
 
+<section class="share" id="paylas">
+  <h2 style="margin-top:0">Paylaş</h2>
+  <p>Katip Takip’i ihtiyacı olan bir katip veya küçük büroya gönder. Bağlantıdaki <strong>kaynak</strong> etiketi hangi kanaldan geldiğini gösterir; kişisel veri toplanmaz.</p>
+  <textarea id="shareText" readonly aria-label="Paylaşım metni"></textarea>
+  <div class="cta">
+    <button class="btn" type="button" id="shareCopy">Metni kopyala</button>
+    <a class="btn secondary" id="shareWa" href="#" rel="noopener">WhatsApp</a>
+    <a class="btn secondary" id="shareLi" href="#" rel="noopener">LinkedIn</a>
+    <a class="btn secondary" id="shareMail" href="#">E-posta</a>
+  </div>
+  <p class="caption" id="shareStatus" aria-live="polite"></p>
+</section>
+
 <footer>
   <p>Vodomia Studio · Katip Takip beta r1 · <a href="../">diğer ürünler</a> · <a href="https://github.com/Vodomia/studio-sites/issues">tüm geri bildirimler</a></p>
 </footer>
 </div>
+<script>
+(() => {
+  const base = 'https://vodomia.github.io/studio-sites/katip/';
+  const msg = 'Katip Takip beta: mahkeme kalemi için çevrimdışı dosya ve HMK 150 takibi. Ücretsiz, hesap yok. ';
+  const enc = encodeURIComponent;
+  const text = document.getElementById('shareText');
+  text.value = msg + base + '?source=paylasim';
+  document.getElementById('shareWa').href = 'https://wa.me/?text=' + enc(msg + base + '?source=whatsapp');
+  document.getElementById('shareLi').href = 'https://www.linkedin.com/sharing/share-offsite/?url=' + enc(base + '?source=linkedin');
+  document.getElementById('shareMail').href = 'mailto:?subject=' + enc('Katip Takip beta') + '&body=' + enc(msg + base + '?source=email');
+  document.getElementById('shareCopy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text.value);
+      document.getElementById('shareStatus').textContent = 'Kopyalandı.';
+    } catch (_) {
+      text.select();
+      document.getElementById('shareStatus').textContent = 'Metni seçip kopyala.';
+    }
+  });
+  const source = new URLSearchParams(location.search).get('source');
+  if (source) {
+    const clean = source.replace(/[^a-z0-9_-]/gi, '').slice(0, 30);
+    document.querySelectorAll('a[href="app/"]').forEach(a => { a.href = 'app/?source=' + encodeURIComponent(clean); });
+    document.querySelectorAll('a[href*="issues/new"]').forEach(a => {
+      const u = new URL(a.href);
+      const title = u.searchParams.get('title') || '';
+      u.searchParams.set('title', title + ' [' + clean + ']');
+      a.href = u.toString();
+    });
+  }
+})();
+</script>
 </body>
 </html>

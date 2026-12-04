@@ -748,11 +748,12 @@
     el('bulkCancel').addEventListener('click',()=>el('bulkDialog').close());
     el('bulkDialog').addEventListener('close',()=>{bulkParsed=null});
     el('bulkApply').addEventListener('click',()=>{if(!bulkParsed?.tasks.length)return;const count=bulkParsed.tasks.length,changed=mutate(()=>state.tasks.push(...bulkParsed.tasks),`${count} iş eklendi.`);if(changed){el('bulkDialog').close();setFilter('open')}});
+    const pageSource=(()=>{try{const s=new URLSearchParams(location.search).get('source');if(s){const c=s.replace(/[^a-z0-9_-]/gi,'').slice(0,40);sessionStorage.setItem('katip-source',c);return c}return sessionStorage.getItem('katip-source')||''}catch(_){return''}})();
     function feedbackBody(){
       const text=el('fbText').value.trim();
       if(!text){el('fbStatus').textContent='Önce kısa bir geri bildirim yaz.';el('fbText').focus();return''}
       const contact=el('fbContact').value.trim();
-      return ['Katip Takip beta geri bildirimi',`Rol: ${el('fbRole').value}`,'Ekran: Katip Takip beta r1',`Tarih: ${new Date().toISOString()}`,'',text,contact?`İletişim: ${contact}`:''].filter(Boolean).join('\n');
+      return ['Katip Takip beta geri bildirimi',`Rol: ${el('fbRole').value}`,'Ekran: Katip Takip beta r1',`Kaynak: ${pageSource||'doğrudan'}`,`Tarih: ${new Date().toISOString()}`,'',text,contact?`İletişim: ${contact}`:''].filter(Boolean).join('\n');
     }
     el('feedbackBtn').addEventListener('click',()=>{el('fbStatus').textContent='';el('feedbackDialog').showModal();el('fbText').focus()});
     el('fbGithub').addEventListener('click',()=>{const body=feedbackBody();if(!body)return;const url='https://github.com/Vodomia/studio-sites/issues/new?title='+encodeURIComponent('[Katip geri bildirim]')+'&body='+encodeURIComponent(body);window.open(url,'_blank','noopener');el('fbStatus').textContent='GitHub sekmesi açıldı; metin hazır.'});
