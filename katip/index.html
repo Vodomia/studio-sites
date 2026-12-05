@@ -37,6 +37,10 @@ p,li{color:var(--muted)}.lead{font-size:18px;max-width:720px}
 .shot{margin:24px 0 8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 8px 30px rgba(0,0,0,.08)}
 .shot img{display:block;width:100%;height:auto;border-radius:9px;border:1px solid var(--line)}
 .caption{font-size:12px;color:var(--muted);margin:8px 2px 0}
+.qr{display:flex;gap:16px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:18px 0}
+.qr img{width:140px;height:140px;border-radius:8px;background:#fff;padding:6px;border:1px solid var(--line);flex:0 0 auto}
+.qr p{margin:4px 0 0;color:var(--muted);font-size:14px}
+@media(max-width:520px){.qr{flex-direction:column;text-align:center}}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:14px 0}
 .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
 .box strong{display:block;margin-bottom:4px}.box span{color:var(--muted);font-size:14px}
@@ -84,6 +88,14 @@ footer{border-top:1px solid var(--line);margin-top:34px;padding-top:14px;font-si
   <img src="assets/katip-desktop.png" alt="Katip Takip beta masaüstü ekranı: hızlı kayıt, özet kartları ve iş listesi" loading="lazy">
 </div>
 <p class="caption">Beta r1 · örnek verilerle masaüstü görünümü. Mobilde form tek sütuna iner; liste kartlara dönüşür.</p>
+
+<div class="qr">
+  <img src="assets/katip-qr.png" alt="Katip Takip uygulamasını telefonda açmak için QR kod" width="140" height="140" loading="lazy">
+  <div>
+    <strong>Telefonda aç</strong>
+    <p>Telefon kamerasıyla okutun; uygulama tarayıcıda açılır. Hesap gerekmez, veri cihazda kalır.</p>
+  </div>
+</div>
 
 <h2>Beta’da ne var?</h2>
 <div class="grid">
