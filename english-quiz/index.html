@@ -58,6 +58,10 @@ h3{font-size:16px;margin:0 0 4px}
 .steps li::before{counter-increment:s;content:counter(s);display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--soft);color:var(--accent);font-weight:800;align-items:center;justify-content:center;margin-right:10px;font-size:13px}
 .beta{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--warm);border-radius:12px;padding:16px;margin:28px 0;color:var(--muted);font-size:14px}
 .beta b{color:var(--ink)}
+.share{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:34px}
+.share textarea{width:100%;min-height:92px;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;color:var(--ink);background:var(--bg);resize:vertical}
+.share .cta{margin:10px 0 0}
+.share .note{min-height:20px}
 footer{border-top:1px solid var(--line);margin-top:40px;padding-top:18px;color:var(--muted);font-size:13px;display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between}
 footer a{color:var(--muted)}
 </style>
@@ -116,6 +120,20 @@ footer a{color:var(--muted)}
     <a class="btn" href="app/">Start the quiz</a>
     <a class="btn secondary" href="https://github.com/Vodomia/studio-sites/issues/new?title=English%20Quiz%20feedback&body=What%20happened%3A%0A%0AWhat%20you%20expected%3A%0A">Send feedback</a>
   </div>
+
+  <section class="share" id="share">
+    <h2 style="margin-top:0">Share the quiz</h2>
+    <p>Know someone learning English? Send them the link — no account needed.</p>
+    <textarea id="shareText" readonly aria-label="Share text">Free English vocabulary quiz: 10 questions, instant feedback, no account, no ads. https://vodomia.github.io/studio-sites/english-quiz/</textarea>
+    <div class="cta">
+      <button class="btn" type="button" id="shareCopy">Copy text</button>
+      <a class="btn secondary" id="shareWa" href="#" rel="noopener">WhatsApp</a>
+      <a class="btn secondary" id="shareTg" href="#" rel="noopener">Telegram</a>
+      <a class="btn secondary" id="shareX" href="#" rel="noopener">X</a>
+      <a class="btn secondary" id="shareMail" href="#">Email</a>
+    </div>
+    <p class="note" id="shareStatus" aria-live="polite"></p>
+  </section>
 </main>
 
 <footer>
@@ -123,5 +141,33 @@ footer a{color:var(--muted)}
   <span><a href="https://vodomia.github.io/studio-sites/katip/">Katip Takip</a></span>
 </footer>
 </div>
+<script>
+(function () {
+  var base = 'https://vodomia.github.io/studio-sites/english-quiz/';
+  var text = 'Free English vocabulary quiz: 10 questions, instant feedback, no account, no ads.';
+  var msg = text + ' ' + base;
+  var enc = encodeURIComponent;
+  function set(id, href) { var el = document.getElementById(id); if (el) el.href = href; }
+  set('shareWa', 'https://wa.me/?text=' + enc(msg));
+  set('shareTg', 'https://t.me/share/url?url=' + enc(base) + '&text=' + enc(text));
+  set('shareX', 'https://twitter.com/intent/tweet?text=' + enc(text) + '&url=' + enc(base));
+  set('shareMail', 'mailto:?subject=' + enc('English Quiz') + '&body=' + enc(msg));
+  var btn = document.getElementById('shareCopy');
+  var ta = document.getElementById('shareText');
+  var status = document.getElementById('shareStatus');
+  if (btn && ta && status) {
+    btn.addEventListener('click', function () {
+      function done() { status.textContent = 'Copied.'; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg).then(done, function () {
+          ta.select(); document.execCommand('copy'); done();
+        });
+      } else {
+        ta.select(); document.execCommand('copy'); done();
+      }
+    });
+  }
+})();
+</script>
 </body>
 </html>
